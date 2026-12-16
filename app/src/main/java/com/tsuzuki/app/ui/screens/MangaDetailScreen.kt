@@ -32,15 +32,24 @@ import kotlin.math.roundToInt
 fun MangaDetailScreen(
     manga: MangaEntry,
     inLibrary: Boolean,
+    isRefreshingChapters: Boolean = false,
     onBack: () -> Unit,
     onAddToLibrary: (ReadingStatus) -> Unit,
     onUpdate: (MangaEntry) -> Unit,
+    onRefreshChapters: (Boolean) -> Unit = {},
     onOpenBinge: () -> Unit,
     onRemove: () -> Unit
 ) {
     var score by remember(manga.id, manga.score) { mutableFloatStateOf(manga.score.toFloat()) }
     var customTotalText by remember(manga.id, manga.customTotalChapters) {
         mutableStateOf(manga.customTotalChapters?.toString().orEmpty())
+    }
+
+    LaunchedEffect(manga.id, inLibrary) {
+        val stale = (System.currentTimeMillis() - manga.externalChaptersUpdatedAt) > 24L * 60L * 60L * 1000L
+        if (inLibrary && manga.customTotalChapters == null && (manga.effectiveTotalChapters == null || stale)) {
+            onRefreshChapters(true)
+        }
     }
 
     Scaffold(
@@ -118,16 +127,31 @@ fun MangaDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(bottom = 4.dp)
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Text(
-                                manga.origin.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    manga.origin.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                )
+                            }
+                            if (!manga.isAniListBacked) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        "Solo locale · MangaUpdates",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
                         }
                         Text(
                             manga.title,
@@ -216,7 +240,7 @@ fun MangaDetailScreen(
                         }
                     }
 
-                    // Custom total chapters (super handy for ongoing manhwa where AniList chapters is null!)
+                    // Custom & MangaUpdates total chapters
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         shape = RoundedCornerShape(20.dp),
@@ -226,7 +250,34 @@ fun MangaDetailScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(16.dp)
                         ) {
-                            Text("Capitoli usciti (per calcolare il +N)", style = MaterialTheme.typography.titleMedium)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Capitoli usciti (per calcolare il +N)", style = MaterialTheme.typography.titleMedium)
+                                    val muText = when {
+                                        manga.externalChapters != null -> "MangaUpdates: ${manga.externalChapters} cap. usciti"
+                                        manga.totalChapters != null -> "AniList: ${manga.totalChapters} cap."
+                                        else -> "Non disponibile su AniList · premi Aggiorna"
+                                    }
+                                    Text(
+                                        muText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                FilledTonalIconButton(
+                                    onClick = { onRefreshChapters(false) },
+                                    enabled = !isRefreshingChapters
+                                ) {
+                                    if (isRefreshingChapters) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = "Aggiorna da MangaUpdates")
+                                    }
+                                }
+                            }
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -234,7 +285,7 @@ fun MangaDetailScreen(
                                 OutlinedTextField(
                                     value = customTotalText,
                                     onValueChange = { customTotalText = it.filter { c -> c.isDigit() }.take(5) },
-                                    placeholder = { Text(manga.totalChapters?.toString() ?: "Es. 120") },
+                                    placeholder = { Text(manga.effectiveTotalChapters?.toString() ?: "Es. 120") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     shape = RoundedCornerShape(14.dp),

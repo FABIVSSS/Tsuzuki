@@ -77,8 +77,9 @@ class MangaRepository(context: Context) {
             val clamped = newProgress.coerceAtLeast(0)
             val old = target.progress
             val total = target.effectiveTotalChapters
+            val isFinished = target.publicationStatus != "RELEASING"
             val newStatus = when {
-                total != null && clamped >= total && total > 0 -> ReadingStatus.COMPLETED
+                isFinished && total != null && clamped >= total && total > 0 -> ReadingStatus.COMPLETED
                 target.status == ReadingStatus.PLANNING && clamped > 0 -> ReadingStatus.READING
                 else -> target.status
             }
@@ -123,12 +124,17 @@ class MangaRepository(context: Context) {
             for (r in remoteList) {
                 val local = localById[r.id]
                 merged[r.id] = if (local != null) {
-                    r.copy(customTotalChapters = local.customTotalChapters)
+                    r.copy(
+                        customTotalChapters = local.customTotalChapters,
+                        mangaUpdatesId = local.mangaUpdatesId,
+                        externalChapters = local.externalChapters,
+                        externalChaptersUpdatedAt = local.externalChaptersUpdatedAt
+                    )
                 } else {
                     r
                 }
             }
-            // Keep any local-only items not yet on AniList
+            // Keep any local-only items (including MangaUpdates-only entries)
             for (l in current.library) {
                 if (!merged.containsKey(l.id)) {
                     merged[l.id] = l
@@ -137,6 +143,25 @@ class MangaRepository(context: Context) {
             current.copy(
                 library = merged.values.sortedByDescending { it.updatedAt },
                 account = current.account.copy(lastSyncedAt = System.currentTimeMillis())
+            )
+        }
+    }
+
+    suspend fun updateExternalChapters(mangaId: Int, muId: Long?, chapters: Int?) {
+        updateState { current ->
+            val now = System.currentTimeMillis()
+            current.copy(
+                library = current.library.map { item ->
+                    if (item.id == mangaId) {
+                        item.copy(
+                            mangaUpdatesId = muId ?: item.mangaUpdatesId,
+                            externalChapters = chapters ?: item.externalChapters,
+                            externalChaptersUpdatedAt = now
+                        )
+                    } else {
+                        item
+                    }
+                }
             )
         }
     }

@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
             val exploreGenre by vm.exploreGenre.collectAsState()
             val exploreQuery by vm.exploreQuery.collectAsState()
             val isSyncing by vm.isSyncing.collectAsState()
+            val isRefreshingChapters by vm.isRefreshingChapters.collectAsState()
+            val chapterRefreshStatus by vm.chapterRefreshStatus.collectAsState()
             val availableUpdate by vm.availableUpdate.collectAsState()
             val isCheckingUpdate by vm.isCheckingUpdate.collectAsState()
             val updateDownloadProgress by vm.updateDownloadProgress.collectAsState()
@@ -86,9 +88,11 @@ class MainActivity : ComponentActivity() {
                     MangaDetailScreen(
                         manga = activeDetail,
                         inLibrary = inLib,
+                        isRefreshingChapters = isRefreshingChapters,
                         onBack = { detailManga = null },
                         onAddToLibrary = { st -> vm.addToLibrary(activeDetail, st) },
                         onUpdate = { updated -> vm.updateMangaEntry(updated) },
+                        onRefreshChapters = { silent -> vm.refreshSingleMangaChapters(activeDetail, silent = silent) },
                         onOpenBinge = { bingeTarget = activeDetail },
                         onRemove = {
                             vm.removeFromLibrary(activeDetail)
@@ -181,6 +185,8 @@ class MainActivity : ComponentActivity() {
                         account = persisted.account,
                         themeMode = persisted.themeMode,
                         isSyncing = isSyncing,
+                        isRefreshingChapters = isRefreshingChapters,
+                        chapterRefreshStatus = chapterRefreshStatus,
                         isCheckingUpdate = isCheckingUpdate,
                         currentVersion = BuildConfig.VERSION_NAME,
                         onDismiss = { showAniListSheet = false },
@@ -188,6 +194,7 @@ class MainActivity : ComponentActivity() {
                         onConnectToken = { vm.connectWithToken(it) },
                         onSaveClientId = { vm.saveOAuthClientId(it) },
                         onSyncNow = { vm.syncNow() },
+                        onRefreshChapters = { vm.refreshAllReadingChapters(force = false) },
                         onDisconnect = { vm.disconnectAniList() },
                         onThemeChange = { vm.setThemeMode(it) },
                         onCheckUpdate = { vm.checkForUpdates(silent = false) }

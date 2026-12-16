@@ -31,6 +31,8 @@ fun AniListProfileSheet(
     account: AniListAccount,
     themeMode: ThemeMode,
     isSyncing: Boolean,
+    isRefreshingChapters: Boolean,
+    chapterRefreshStatus: String?,
     isCheckingUpdate: Boolean,
     currentVersion: String,
     onDismiss: () -> Unit,
@@ -38,6 +40,7 @@ fun AniListProfileSheet(
     onConnectToken: (String) -> Unit,
     onSaveClientId: (String) -> Unit,
     onSyncNow: () -> Unit,
+    onRefreshChapters: () -> Unit,
     onDisconnect: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onCheckUpdate: () -> Unit
@@ -271,7 +274,42 @@ fun AniListProfileSheet(
                 }
             }
 
-            // Section 3: Theme selector (Material 3 1.5 Expressive)
+            // Section 3: MangaUpdates External Chapters Refresh
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Capitoli usciti (MangaUpdates)", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Recupera automaticamente l'ultimo capitolo uscito per tutte le serie in lettura (anche manhwa e manhua dove AniList non mostra il totale).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FilledTonalButton(
+                        onClick = onRefreshChapters,
+                        enabled = !isRefreshingChapters,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isRefreshingChapters) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(chapterRefreshStatus ?: "Aggiornamento capitoli...")
+                        } else {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Aggiorna capitoli da MangaUpdates")
+                        }
+                    }
+                }
+            }
+
+            // Section 4: Theme selector (Material 3 1.5 Expressive)
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = RoundedCornerShape(20.dp),

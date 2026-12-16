@@ -6,6 +6,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tsuzuki.app.data.*
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -26,6 +28,7 @@ data class UiFeedback(
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = MangaRepository(app.applicationContext)
     private val api = AniListApi()
+    private val muApi = MangaUpdatesApi()
     private val updater = GitHubUpdater()
 
     val state: StateFlow<PersistedState> = repo.state
@@ -56,6 +59,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
+    private val _isRefreshingChapters = MutableStateFlow(false)
+    val isRefreshingChapters: StateFlow<Boolean> = _isRefreshingChapters.asStateFlow()
+
+    private val _chapterRefreshStatus = MutableStateFlow<String?>(null)
+    val chapterRefreshStatus: StateFlow<String?> = _chapterRefreshStatus.asStateFlow()
+
+    private var chapterRefreshJob: Job? = null
 
     private val _feedback = MutableSharedFlow<UiFeedback>(extraBufferCapacity = 4)
     val feedback: SharedFlow<UiFeedback> = _feedback.asSharedFlow()
@@ -134,12 +145,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val filter = _exploreFilter.value
                 val q = _exploreQuery.value.trim().takeIf { it.isNotBlank() }
-                val res = api.searchManga(
-                    search = q,
-                    countryOfOrigin = if (q == null) filter.country else null,
-                    genre = _exploreGenre.value,
-                    sort = if (q != null) "SEARCH_MATCH" else filter.sort
-                )
+                val res = if (q != null) {
+                    coroutineScope {
+                        val alDeferred = async {
+                            runCatching {
+                                api.searchManga(
+                                    search = q,
+                                    countryOfOrigin = null,
+                                    genre = _exploreGenre.value,
+                                    sort = "SEARCH_MATCH"
+                                )
+                            }.getOrDefault(emptyList())
+                        }
+                        val muDeferred = async {
+                            runCatching {
+                                muApi.searchSeries(query = q, perPage = 12)
+                            }.getOrDefault(emptyList())
+                        }
+                        val alList = alDeferred.await()
+                        val muList = muDeferred.await()
+                        val alNormTitles = alList.map { MangaUpdatesApi.normalizeTitle(it.title) }.toSet()
+                        val extraFromMu = muList.filter { mu ->
+                            val norm = MangaUpdatesApi.normalizeTitle(mu.title)
+                            norm.isNotBlank() && !alNormTitles.contains(norm)
+                        }
+                        alList + extraFromMu
+                    }
+                } else {
+                    api.searchManga(
+                        search = null,
+                        countryOfOrigin = filter.country,
+                        genre = _exploreGenre.value,
+                        sort = filter.sort
+                    )
+                }
                 _exploreResults.value = res
             } catch (e: Exception) {
                 _feedback.tryEmit(UiFeedback("Errore caricamento Esplora: ${e.message}"))
@@ -153,8 +192,86 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val saved = entry.copy(status = status, updatedAt = System.currentTimeMillis())
             repo.upsertManga(saved)
-            _feedback.tryEmit(UiFeedback("Aggiunto \"${entry.title}\" (${status.label})"))
+            val sourceTag = if (saved.isAniListBacked) "" else " · locale"
+            _feedback.tryEmit(UiFeedback("Aggiunto \"${entry.title}\" (${status.label}$sourceTag)"))
             syncEntryToAniList(saved)
+            if (saved.effectiveTotalChapters == null || saved.mangaUpdatesId != null) {
+                refreshSingleMangaChapters(saved, silent = true)
+            }
+        }
+    }
+
+    fun refreshSingleMangaChapters(manga: MangaEntry, silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) _isRefreshingChapters.value = true
+            try {
+                val info = muApi.findLatestChaptersFor(
+                    title = manga.title,
+                    nativeTitle = manga.nativeTitle,
+                    knownMuId = manga.mangaUpdatesId
+                )
+                if (info != null) {
+                    repo.updateExternalChapters(manga.id, info.seriesId, info.latestChapters)
+                    if (!silent) {
+                        val msg = if (info.latestChapters != null) {
+                            "${manga.title}: trovati ${info.latestChapters} capitoli su MangaUpdates"
+                        } else {
+                            "Collegato a MangaUpdates, ma nessun numero di capitoli disponibile"
+                        }
+                        _feedback.tryEmit(UiFeedback(msg))
+                    }
+                } else if (!silent) {
+                    _feedback.tryEmit(UiFeedback("Titolo non trovato su MangaUpdates"))
+                }
+            } catch (e: Exception) {
+                if (!silent) {
+                    _feedback.tryEmit(UiFeedback("Errore MangaUpdates: ${e.message}"))
+                }
+            } finally {
+                if (!silent) _isRefreshingChapters.value = false
+            }
+        }
+    }
+
+    fun refreshAllReadingChapters(force: Boolean = false) {
+        if (_isRefreshingChapters.value) return
+        chapterRefreshJob?.cancel()
+        chapterRefreshJob = viewModelScope.launch {
+            _isRefreshingChapters.value = true
+            try {
+                val now = System.currentTimeMillis()
+                val staleMs = 12L * 60L * 60L * 1000L
+                val targets = state.value.library.filter { item ->
+                    item.status == ReadingStatus.READING &&
+                        item.customTotalChapters == null &&
+                        (force || item.externalChapters == null || (now - item.externalChaptersUpdatedAt) > staleMs)
+                }
+                if (targets.isEmpty()) {
+                    _feedback.tryEmit(UiFeedback("I capitoli delle serie in lettura sono già aggiornati"))
+                    return@launch
+                }
+                var updatedCount = 0
+                targets.forEachIndexed { idx, item ->
+                    _chapterRefreshStatus.value = "MangaUpdates: ${idx + 1}/${targets.size}"
+                    try {
+                        val info = muApi.findLatestChaptersFor(
+                            title = item.title,
+                            nativeTitle = item.nativeTitle,
+                            knownMuId = item.mangaUpdatesId
+                        )
+                        if (info != null) {
+                            repo.updateExternalChapters(item.id, info.seriesId, info.latestChapters)
+                            if (info.latestChapters != null) updatedCount++
+                        }
+                    } catch (_: Exception) {
+                    }
+                    delay(300)
+                }
+                _feedback.tryEmit(UiFeedback("Aggiornati $updatedCount/${targets.size} titoli da MangaUpdates"))
+            } finally {
+                _chapterRefreshStatus.value = null
+                _isRefreshingChapters.value = false
+            }
         }
     }
 
@@ -207,18 +324,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.removeManga(manga.id)
             _feedback.tryEmit(UiFeedback("Rimosso \"${manga.title}\""))
-            val token = state.value.account.accessToken
-            val entryId = manga.aniListEntryId
-            if (token.isNotBlank() && entryId != null) {
-                try {
-                    api.deleteMediaListEntry(token, entryId)
-                } catch (_: Exception) {
+            if (manga.isAniListBacked) {
+                val token = state.value.account.accessToken
+                val entryId = manga.aniListEntryId
+                if (token.isNotBlank() && entryId != null) {
+                    try {
+                        api.deleteMediaListEntry(token, entryId)
+                    } catch (_: Exception) {
+                    }
                 }
             }
         }
     }
 
     private fun syncEntryToAniList(entry: MangaEntry) {
+        if (!entry.isAniListBacked) return
         val token = state.value.account.accessToken
         if (token.isBlank()) return
         viewModelScope.launch {

@@ -17,7 +17,8 @@ Un'app Android open source, veloce e minimale per tenere traccia **esclusivament
   - Pulsanti rapidi (`+1`, `+5`, `+10`, `+25`, `+50`, `Ultimo`)
   - Slider e inserimento numerico diretto
   - **Griglia interattiva dei capitoli:** tocca un capitolo qualsiasi per segnare tutti i precedenti come letti in un solo tap.
-- **Esplora solo Manga / Manhwa / Manhua:** ricerca istantanea sul catalogo AniList (`type: MANGA`), filtri per origine (*In tendenza*, *Manhwa*, *Manga*, *Manhua*) e generi.
+- **Esplora solo Manga / Manhwa / Manhua (AniList + MangaUpdates):** ricerca unificata su AniList e MangaUpdates (per trovare anche webcomic OEL, manhwa nuovissimi e manhua non presenti su AniList), filtri per origine (*In tendenza*, *Manhwa*, *Manga*, *Manhua*) e generi.
+- **Capitoli usciti aggiornati da MangaUpdates:** arricchimento automatico dell'ultimo capitolo disponibile per le serie in corso (anche dove AniList non mostra il totale), con aggiornamento singolo dalla scheda o massivo dalle impostazioni.
 - **Cronologia & Statistiche:** streak, capitoli totali, distribuzione libreria e storico delle sessioni di lettura.
 - **Libreria completa:** 5 stati (*In lettura*, *Da iniziare*, *Completati*, *In pausa*, *Abbandonati*), voti personali e possibilità di impostare manualmente il numero di capitoli usciti per manhwa in corso.
 - **Integrazione AniList:**

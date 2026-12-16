@@ -40,9 +40,17 @@ enum class MangaOrigin(val label: String) {
 }
 
 @Serializable
+enum class CatalogSource(val label: String) {
+    ANILIST("AniList"),
+    MANGAUPDATES("MangaUpdates")
+}
+
+@Serializable
 data class MangaEntry(
-    val id: Int, // AniList Media ID
+    val id: Int, // Positive = AniList Media ID, Negative = Local/MangaUpdates ID
     val aniListEntryId: Int? = null,
+    val source: CatalogSource = CatalogSource.ANILIST,
+    val mangaUpdatesId: Long? = null,
     val title: String,
     val nativeTitle: String? = null,
     val coverUrl: String? = null,
@@ -50,7 +58,9 @@ data class MangaEntry(
     val description: String = "",
     val origin: MangaOrigin = MangaOrigin.MANGA,
     val publicationStatus: String = "RELEASING",
-    val totalChapters: Int? = null, // from AniList or user override
+    val totalChapters: Int? = null, // from AniList
+    val externalChapters: Int? = null, // auto-enriched from MangaUpdates
+    val externalChaptersUpdatedAt: Long = 0L,
     val customTotalChapters: Int? = null,
     val totalVolumes: Int? = null,
     val progress: Int = 0, // chapters read
@@ -61,8 +71,11 @@ data class MangaEntry(
     val status: ReadingStatus = ReadingStatus.READING,
     val updatedAt: Long = System.currentTimeMillis()
 ) {
+    val isAniListBacked: Boolean
+        get() = source == CatalogSource.ANILIST && id > 0
+
     val effectiveTotalChapters: Int?
-        get() = customTotalChapters ?: totalChapters
+        get() = customTotalChapters ?: listOfNotNull(totalChapters, externalChapters).maxOrNull()
 
     val nextChapter: Int
         get() = progress + 1

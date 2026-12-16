@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tsuzuki.app.ExploreFilter
+import com.tsuzuki.app.data.CatalogSource
 import com.tsuzuki.app.data.MangaEntry
 import com.tsuzuki.app.data.ReadingStatus
 
@@ -54,7 +55,7 @@ fun ExploreScreen(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Cerca manga, manhwa, manhua...") },
+            placeholder = { Text("Cerca su AniList e MangaUpdates...") },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
@@ -198,6 +199,19 @@ private fun ExploreMangaCard(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
+                    if (manga.source == CatalogSource.MANGAUPDATES) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                "MangaUpdates",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     manga.meanScore?.let { sc ->
                         Text(
                             "★ ${sc / 10.0}",
@@ -206,7 +220,7 @@ private fun ExploreMangaCard(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    manga.totalChapters?.let { ch ->
+                    manga.effectiveTotalChapters?.let { ch ->
                         Text(
                             "$ch cap.",
                             style = MaterialTheme.typography.labelMedium,
