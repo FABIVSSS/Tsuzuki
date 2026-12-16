@@ -181,8 +181,13 @@ class MangaRepository(context: Context) {
         updateState { it.copy(themeMode = mode) }
     }
 
-    suspend fun setWeeklyAutoRefresh(enabled: Boolean) {
-        updateState { it.copy(weeklyAutoRefreshEnabled = enabled) }
+    suspend fun setAutoRefreshFrequency(frequency: AutoRefreshFrequency) {
+        updateState {
+            it.copy(
+                autoRefreshFrequency = frequency,
+                weeklyAutoRefreshEnabled = frequency != AutoRefreshFrequency.OFF
+            )
+        }
     }
 
     suspend fun markWeeklyRefreshDone() {

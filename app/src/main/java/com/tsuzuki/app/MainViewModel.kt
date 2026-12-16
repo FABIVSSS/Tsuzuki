@@ -81,26 +81,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun setupWeeklyChapterRefresh() {
         val st = state.value
-        if (st.weeklyAutoRefreshEnabled) {
-            ChapterRefreshWorker.scheduleWeeklyMonday(getApplication())
-            if (ChapterRefreshWorker.shouldRunCatchUpNow(st.lastWeeklyRefreshAt)) {
-                refreshAllReadingChapters(force = false, silent = true)
-            }
-        } else {
-            ChapterRefreshWorker.cancel(getApplication())
+        val freq = if (!st.weeklyAutoRefreshEnabled) AutoRefreshFrequency.OFF else st.autoRefreshFrequency
+        ChapterRefreshWorker.schedule(getApplication(), freq)
+        if (ChapterRefreshWorker.shouldRunCatchUpNow(st.lastWeeklyRefreshAt, freq)) {
+            refreshAllReadingChapters(force = false, silent = true)
         }
     }
 
-    fun setWeeklyAutoRefresh(enabled: Boolean) {
+    fun setAutoRefreshFrequency(frequency: AutoRefreshFrequency) {
         viewModelScope.launch {
-            repo.setWeeklyAutoRefresh(enabled)
-            if (enabled) {
-                ChapterRefreshWorker.scheduleWeeklyMonday(getApplication())
-                _feedback.tryEmit(UiFeedback("Aggiornamento automatico settimanale attivo (ogni lunedì)"))
+            repo.setAutoRefreshFrequency(frequency)
+            ChapterRefreshWorker.schedule(getApplication(), frequency)
+            val msg = if (frequency == AutoRefreshFrequency.OFF) {
+                "Aggiornamento automatico disattivato"
             } else {
-                ChapterRefreshWorker.cancel(getApplication())
-                _feedback.tryEmit(UiFeedback("Aggiornamento automatico settimanale disattivato"))
+                "Aggiornamento automatico impostato: ${frequency.label.lowercase()}"
             }
+            _feedback.tryEmit(UiFeedback(msg))
         }
     }
 

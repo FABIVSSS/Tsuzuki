@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tsuzuki.app.data.AniListAccount
+import com.tsuzuki.app.data.AutoRefreshFrequency
 import com.tsuzuki.app.data.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -33,7 +34,7 @@ fun AniListProfileSheet(
     isSyncing: Boolean,
     isRefreshingChapters: Boolean,
     chapterRefreshStatus: String?,
-    weeklyAutoRefreshEnabled: Boolean,
+    autoRefreshFrequency: AutoRefreshFrequency,
     lastWeeklyRefreshAt: Long,
     isCheckingUpdate: Boolean,
     currentVersion: String,
@@ -43,7 +44,7 @@ fun AniListProfileSheet(
     onSaveClientId: (String) -> Unit,
     onSyncNow: () -> Unit,
     onRefreshChapters: () -> Unit,
-    onToggleWeeklyAutoRefresh: (Boolean) -> Unit,
+    onAutoRefreshFrequencyChange: (AutoRefreshFrequency) -> Unit,
     onDisconnect: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onCheckUpdate: () -> Unit
@@ -287,35 +288,31 @@ fun AniListProfileSheet(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Capitoli usciti (MangaUpdates)", style = MaterialTheme.typography.titleMedium)
+                    Text("Capitoli e stati (MangaUpdates)", style = MaterialTheme.typography.titleMedium)
+                    val sub = if (lastWeeklyRefreshAt > 0L) {
+                        val fmt = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault())
+                        "Aggiornamento automatico in background (solo con rete e batteria ok) · ultimo: ${fmt.format(java.util.Date(lastWeeklyRefreshAt))}"
+                    } else {
+                        "Aggiorna automaticamente capitoli usciti e stato di pubblicazione in background (solo con rete e batteria ok)."
+                    }
                     Text(
-                        "Recupera automaticamente l'ultimo capitolo uscito per tutte le serie in lettura (anche manhwa e manhua dove AniList non mostra il totale).",
+                        sub,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Aggiornamento automatico settimanale", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            val sub = if (lastWeeklyRefreshAt > 0L) {
-                                val fmt = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault())
-                                "Ogni lunedì · ultimo: ${fmt.format(java.util.Date(lastWeeklyRefreshAt))}"
-                            } else {
-                                "Ogni lunedì mattina (solo con rete)"
-                            }
-                            Text(
-                                sub,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        AutoRefreshFrequency.entries.forEach { freq ->
+                            FilterChip(
+                                selected = autoRefreshFrequency == freq,
+                                onClick = { onAutoRefreshFrequencyChange(freq) },
+                                label = { Text(freq.label, fontWeight = FontWeight.Medium) },
+                                shape = RoundedCornerShape(50)
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Switch(
-                            checked = weeklyAutoRefreshEnabled,
-                            onCheckedChange = onToggleWeeklyAutoRefresh
-                        )
                     }
                     FilledTonalButton(
                         onClick = onRefreshChapters,

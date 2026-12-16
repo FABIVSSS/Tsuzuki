@@ -3,10 +3,6 @@ package com.tsuzuki.app.data
 import android.content.Context
 import androidx.work.*
 import kotlinx.coroutines.delay
-import java.time.DayOfWeek
-import java.time.Duration
-import java.time.ZonedDateTime
-import java.time.temporal.TemporalAdjusters
 import java.util.concurrent.TimeUnit
 
 class ChapterRefreshWorker(
@@ -17,13 +13,17 @@ class ChapterRefreshWorker(
     override suspend fun doWork(): Result {
         val repo = MangaRepository.getInstance(applicationContext)
         val currentState = repo.state.value
-        if (!currentState.weeklyAutoRefreshEnabled) {
+        val freq = currentState.autoRefreshFrequency
+        if (freq == AutoRefreshFrequency.OFF || !currentState.weeklyAutoRefreshEnabled) {
             return Result.success()
         }
 
         val muApi = MangaUpdatesApi()
+        // Only refresh READING entries that are not already marked finished/cancelled on MangaUpdates
         val targets = currentState.library.filter { item ->
-            item.status == ReadingStatus.READING && item.customTotalChapters == null
+            item.status == ReadingStatus.READING &&
+                item.externalPublicationStatus != "FINISHED" &&
+                item.externalPublicationStatus != "CANCELLED"
         }
         if (targets.isEmpty()) {
             repo.markWeeklyRefreshDone()
@@ -38,11 +38,16 @@ class ChapterRefreshWorker(
                     knownMuId = item.mangaUpdatesId
                 )
                 if (info != null) {
-                    repo.updateExternalChapters(item.id, info.seriesId, info.latestChapters, info.publicationStatus)
+                    repo.updateExternalChapters(
+                        mangaId = item.id,
+                        muId = info.seriesId,
+                        chapters = info.latestChapters,
+                        publicationStatus = info.publicationStatus
+                    )
                 }
             } catch (_: Exception) {
             }
-            delay(350)
+            delay(300)
         }
 
         repo.markWeeklyRefreshDone()
@@ -52,18 +57,26 @@ class ChapterRefreshWorker(
     companion object {
         private const val WORK_NAME = "tsuzuki_weekly_mu_refresh"
 
-        fun scheduleWeeklyMonday(context: Context) {
-            val delayMs = millisUntilNextMondayMorning()
+        fun schedule(context: Context, frequency: AutoRefreshFrequency) {
+            val wm = WorkManager.getInstance(context.applicationContext)
+            if (frequency == AutoRefreshFrequency.OFF || frequency.intervalDays <= 0L) {
+                wm.cancelUniqueWork(WORK_NAME)
+                return
+            }
+
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
                 .build()
 
-            val request = PeriodicWorkRequestBuilder<ChapterRefreshWorker>(7, TimeUnit.DAYS)
-                .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            val request = PeriodicWorkRequestBuilder<ChapterRefreshWorker>(
+                frequency.intervalDays,
+                TimeUnit.DAYS
+            )
                 .setConstraints(constraints)
                 .build()
 
-            WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            wm.enqueueUniquePeriodicWork(
                 WORK_NAME,
                 ExistingPeriodicWorkPolicy.UPDATE,
                 request
@@ -74,35 +87,10 @@ class ChapterRefreshWorker(
             WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WORK_NAME)
         }
 
-        fun millisUntilNextMondayMorning(): Long {
-            val now = ZonedDateTime.now()
-            var nextMonday = now
-                .with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY))
-                .withHour(9)
-                .withMinute(0)
-                .withSecond(0)
-                .withNano(0)
-            if (!nextMonday.isAfter(now)) {
-                nextMonday = nextMonday.plusWeeks(1)
-            }
-            return Duration.between(now, nextMonday).toMillis().coerceAtLeast(60_000L)
-        }
-
-        fun shouldRunCatchUpNow(lastRefreshAt: Long): Boolean {
-            if (lastRefreshAt <= 0L) return false
-            val now = ZonedDateTime.now()
-            val thisMondayMorning = now
-                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-                .withHour(9)
-                .withMinute(0)
-                .withSecond(0)
-                .withNano(0)
-            val reference = if (now.isBefore(thisMondayMorning)) {
-                thisMondayMorning.minusWeeks(1)
-            } else {
-                thisMondayMorning
-            }
-            return lastRefreshAt < reference.toInstant().toEpochMilli()
+        fun shouldRunCatchUpNow(lastRefreshAt: Long, frequency: AutoRefreshFrequency): Boolean {
+            if (frequency == AutoRefreshFrequency.OFF || lastRefreshAt <= 0L) return false
+            val intervalMs = frequency.intervalDays * 24L * 60L * 60L * 1000L
+            return (System.currentTimeMillis() - lastRefreshAt) >= intervalMs
         }
     }
 }

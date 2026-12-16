@@ -187,7 +187,7 @@ class MainActivity : ComponentActivity() {
                         isSyncing = isSyncing,
                         isRefreshingChapters = isRefreshingChapters,
                         chapterRefreshStatus = chapterRefreshStatus,
-                        weeklyAutoRefreshEnabled = persisted.weeklyAutoRefreshEnabled,
+                        autoRefreshFrequency = persisted.autoRefreshFrequency,
                         lastWeeklyRefreshAt = persisted.lastWeeklyRefreshAt,
                         isCheckingUpdate = isCheckingUpdate,
                         currentVersion = BuildConfig.VERSION_NAME,
@@ -197,7 +197,7 @@ class MainActivity : ComponentActivity() {
                         onSaveClientId = { vm.saveOAuthClientId(it) },
                         onSyncNow = { vm.syncNow() },
                         onRefreshChapters = { vm.refreshAllReadingChapters(force = false) },
-                        onToggleWeeklyAutoRefresh = { vm.setWeeklyAutoRefresh(it) },
+                        onAutoRefreshFrequencyChange = { vm.setAutoRefreshFrequency(it) },
                         onDisconnect = { vm.disconnectAniList() },
                         onThemeChange = { vm.setThemeMode(it) },
                         onCheckUpdate = { vm.checkForUpdates(silent = false) }

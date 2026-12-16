@@ -131,11 +131,20 @@ enum class ThemeMode(val label: String) {
 }
 
 @Serializable
+enum class AutoRefreshFrequency(val label: String, val intervalDays: Long) {
+    DAILY("Ogni giorno", 1L),
+    EVERY_3_DAYS("Ogni 3 giorni", 3L),
+    WEEKLY("Settimanale", 7L),
+    OFF("Disattivato", 0L)
+}
+
+@Serializable
 data class PersistedState(
     val library: List<MangaEntry> = emptyList(),
     val logs: List<ReadLogEntry> = emptyList(),
     val account: AniListAccount = AniListAccount(),
     val themeMode: ThemeMode = ThemeMode.AMOLED,
     val weeklyAutoRefreshEnabled: Boolean = true,
+    val autoRefreshFrequency: AutoRefreshFrequency = AutoRefreshFrequency.DAILY,
     val lastWeeklyRefreshAt: Long = 0L
 )
