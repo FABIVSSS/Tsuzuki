@@ -1,10 +1,10 @@
-package com.mangaflow.app
+package com.tsuzuki.app
 
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.mangaflow.app.data.*
+import com.tsuzuki.app.data.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -26,8 +26,18 @@ data class UiFeedback(
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = MangaRepository(app.applicationContext)
     private val api = AniListApi()
+    private val updater = GitHubUpdater()
 
     val state: StateFlow<PersistedState> = repo.state
+
+    private val _availableUpdate = MutableStateFlow<ReleaseInfo?>(null)
+    val availableUpdate: StateFlow<ReleaseInfo?> = _availableUpdate.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _updateDownloadProgress = MutableStateFlow<Float?>(null)
+    val updateDownloadProgress: StateFlow<Float?> = _updateDownloadProgress.asStateFlow()
 
     private val _exploreResults = MutableStateFlow<List<MangaEntry>>(emptyList())
     val exploreResults: StateFlow<List<MangaEntry>> = _exploreResults.asStateFlow()
@@ -54,6 +64,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         loadExplore()
+        checkForUpdates(silent = true)
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        viewModelScope.launch {
+            _isCheckingUpdate.value = true
+            try {
+                val release = updater.checkForUpdate(BuildConfig.VERSION_NAME)
+                _availableUpdate.value = release
+                if (release == null && !silent) {
+                    _feedback.tryEmit(UiFeedback("Tsuzuki v${BuildConfig.VERSION_NAME} è già aggiornata"))
+                }
+            } catch (e: Exception) {
+                if (!silent) {
+                    _feedback.tryEmit(UiFeedback("Errore controllo aggiornamenti: ${e.message}"))
+                }
+            } finally {
+                _isCheckingUpdate.value = false
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _availableUpdate.value = null
+    }
+
+    fun downloadAndInstallUpdate(release: ReleaseInfo) {
+        viewModelScope.launch {
+            _updateDownloadProgress.value = 0f
+            try {
+                val apkFile = updater.downloadApk(
+                    context = getApplication(),
+                    release = release,
+                    onProgress = { p -> _updateDownloadProgress.value = p }
+                )
+                _updateDownloadProgress.value = null
+                _availableUpdate.value = null
+                updater.launchInstaller(getApplication(), apkFile)
+            } catch (e: Exception) {
+                _updateDownloadProgress.value = null
+                _feedback.tryEmit(UiFeedback("Errore download aggiornamento: ${e.message}"))
+            }
+        }
     }
 
     fun setExploreFilter(filter: ExploreFilter) {

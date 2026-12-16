@@ -1,4 +1,4 @@
-package com.mangaflow.app.data
+package com.tsuzuki.app.data
 
 import kotlinx.serialization.Serializable
 

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "MangaFlow"
+rootProject.name = "Tsuzuki"
 include(":app")

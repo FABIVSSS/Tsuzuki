@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mangaflow.app"
+    namespace = "com.tsuzuki.app"
     compileSdk {
         version = release(37) {
             minorApiLevel = 0
@@ -13,11 +13,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.mangaflow.app"
+        applicationId = "com.tsuzuki.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     buildTypes {
@@ -36,6 +36,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

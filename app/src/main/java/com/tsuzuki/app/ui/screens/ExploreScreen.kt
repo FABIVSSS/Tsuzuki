@@ -1,4 +1,4 @@
-package com.mangaflow.app.ui.screens
+package com.tsuzuki.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,9 +19,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.mangaflow.app.ExploreFilter
-import com.mangaflow.app.data.MangaEntry
-import com.mangaflow.app.data.ReadingStatus
+import com.tsuzuki.app.ExploreFilter
+import com.tsuzuki.app.data.MangaEntry
+import com.tsuzuki.app.data.ReadingStatus
 
 private val QuickGenres = listOf("Action", "Fantasy", "Romance", "Adventure", "Drama", "Comedy", "Mystery", "Slice of Life", "Supernatural")
 

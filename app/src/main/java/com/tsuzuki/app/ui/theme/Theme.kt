@@ -1,4 +1,4 @@
-package com.mangaflow.app.ui.theme
+package com.tsuzuki.app.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,7 +10,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mangaflow.app.data.ThemeMode
+import com.tsuzuki.app.data.ThemeMode
 
 private val AmoledDarkScheme = darkColorScheme(
     primary = Color(0xFFFF7A59),          // Warm MangaTime flame coral
@@ -110,7 +110,7 @@ private val ExpressiveTypography = Typography(
 )
 
 @Composable
-fun MangaFlowTheme(
+fun TsuzukiTheme(
     themeMode: ThemeMode,
     content: @Composable () -> Unit
 ) {

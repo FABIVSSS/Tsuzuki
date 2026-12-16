@@ -1,4 +1,4 @@
-package com.mangaflow.app.ui.components
+package com.tsuzuki.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
@@ -28,7 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.mangaflow.app.data.MangaEntry
+import com.tsuzuki.app.data.MangaEntry
 import kotlin.math.max
 import kotlin.math.roundToInt
 

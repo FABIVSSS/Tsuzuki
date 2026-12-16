@@ -1,4 +1,4 @@
-package com.mangaflow.app.data
+package com.tsuzuki.app.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +22,7 @@ class MangaRepository(context: Context) {
         encodeDefaults = true
     }
 
-    private val storageFile = File(context.filesDir, "mangaflow_state.json")
+    private val storageFile = File(context.filesDir, "tsuzuki_state.json")
     private val _state = MutableStateFlow(loadInitial())
     val state: StateFlow<PersistedState> = _state.asStateFlow()
 
@@ -39,7 +39,7 @@ class MangaRepository(context: Context) {
     }
 
     private suspend fun persist(newState: PersistedState) = withContext(Dispatchers.IO) {
-        val tmp = File(storageFile.parentFile, "mangaflow_state.tmp")
+        val tmp = File(storageFile.parentFile, "tsuzuki_state.tmp")
         tmp.writeText(json.encodeToString(newState))
         tmp.renameTo(storageFile)
     }

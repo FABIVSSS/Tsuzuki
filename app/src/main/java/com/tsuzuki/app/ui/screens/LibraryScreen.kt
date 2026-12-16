@@ -1,4 +1,4 @@
-package com.mangaflow.app.ui.screens
+package com.tsuzuki.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,10 +19,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.mangaflow.app.data.AniListAccount
-import com.mangaflow.app.data.MangaEntry
-import com.mangaflow.app.data.MangaOrigin
-import com.mangaflow.app.data.ReadingStatus
+import com.tsuzuki.app.data.AniListAccount
+import com.tsuzuki.app.data.MangaEntry
+import com.tsuzuki.app.data.MangaOrigin
+import com.tsuzuki.app.data.ReadingStatus
 
 @Composable
 fun LibraryScreen(

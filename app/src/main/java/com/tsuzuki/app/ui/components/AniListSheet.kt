@@ -1,4 +1,4 @@
-package com.mangaflow.app.ui.components
+package com.tsuzuki.app.ui.components
 
 import android.content.Intent
 import android.net.Uri
@@ -22,8 +22,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.mangaflow.app.data.AniListAccount
-import com.mangaflow.app.data.ThemeMode
+import com.tsuzuki.app.data.AniListAccount
+import com.tsuzuki.app.data.ThemeMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,13 +31,16 @@ fun AniListProfileSheet(
     account: AniListAccount,
     themeMode: ThemeMode,
     isSyncing: Boolean,
+    isCheckingUpdate: Boolean,
+    currentVersion: String,
     onDismiss: () -> Unit,
     onImportUsername: (String) -> Unit,
     onConnectToken: (String) -> Unit,
     onSaveClientId: (String) -> Unit,
     onSyncNow: () -> Unit,
     onDisconnect: () -> Unit,
-    onThemeChange: (ThemeMode) -> Unit
+    onThemeChange: (ThemeMode) -> Unit,
+    onCheckUpdate: () -> Unit
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -191,7 +194,7 @@ fun AniListProfileSheet(
                     Text("Sync bidirezionale (OAuth AniList)", style = MaterialTheme.typography.titleMedium)
                     Text(
                         "Per aggiornare automaticamente AniList ogni volta che segni capitoli:\n" +
-                            "1. Tocca 'Crea Client AniList' e imposta Redirect URL su mangaflow://auth\n" +
+                            "1. Tocca 'Crea Client AniList' e imposta Redirect URL su tsuzuki://auth\n" +
                             "2. Inserisci il Client ID qui sotto e tocca 'Accedi con AniList'.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -199,7 +202,7 @@ fun AniListProfileSheet(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
-                                clipboard.setText(AnnotatedString("mangaflow://auth"))
+                                clipboard.setText(AnnotatedString("tsuzuki://auth"))
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://anilist.co/settings/developer"))
                                 context.startActivity(intent)
                             },
@@ -210,7 +213,7 @@ fun AniListProfileSheet(
                         }
                         OutlinedButton(
                             onClick = {
-                                clipboard.setText(AnnotatedString("mangaflow://auth"))
+                                clipboard.setText(AnnotatedString("tsuzuki://auth"))
                             },
                             shape = RoundedCornerShape(50)
                         ) {
@@ -299,6 +302,40 @@ fun AniListProfileSheet(
                                 },
                                 shape = RoundedCornerShape(50)
                             )
+                        }
+                    }
+                }
+            }
+
+            // Section 4: GitHub Auto-Updater
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Tsuzuki v$currentVersion", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Aggiornamenti automatici da GitHub",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onCheckUpdate,
+                        enabled = !isCheckingUpdate,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        if (isCheckingUpdate) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Aggiorna")
                         }
                     }
                 }

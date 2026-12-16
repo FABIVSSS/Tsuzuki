@@ -1,4 +1,4 @@
-package com.mangaflow.app.ui.screens
+package com.tsuzuki.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,8 +23,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.mangaflow.app.data.MangaEntry
-import com.mangaflow.app.data.ReadingStatus
+import com.tsuzuki.app.data.MangaEntry
+import com.tsuzuki.app.data.ReadingStatus
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)

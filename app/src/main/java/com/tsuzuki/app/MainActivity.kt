@@ -1,4 +1,4 @@
-package com.mangaflow.app
+package com.tsuzuki.app
 
 import android.content.Intent
 import android.os.Bundle
@@ -7,19 +7,26 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.mangaflow.app.data.MangaEntry
-import com.mangaflow.app.ui.components.AniListProfileSheet
-import com.mangaflow.app.ui.components.BingeReadingSheet
-import com.mangaflow.app.ui.screens.*
-import com.mangaflow.app.ui.theme.MangaFlowTheme
+import com.tsuzuki.app.data.MangaEntry
+import com.tsuzuki.app.ui.components.AniListProfileSheet
+import com.tsuzuki.app.ui.components.BingeReadingSheet
+import com.tsuzuki.app.ui.screens.*
+import com.tsuzuki.app.ui.theme.TsuzukiTheme
 
 enum class AppTab(val label: String, val icon: ImageVector) {
     TO_READ("Da Leggere", Icons.Rounded.MenuBook),
@@ -44,6 +51,9 @@ class MainActivity : ComponentActivity() {
             val exploreGenre by vm.exploreGenre.collectAsState()
             val exploreQuery by vm.exploreQuery.collectAsState()
             val isSyncing by vm.isSyncing.collectAsState()
+            val availableUpdate by vm.availableUpdate.collectAsState()
+            val isCheckingUpdate by vm.isCheckingUpdate.collectAsState()
+            val updateDownloadProgress by vm.updateDownloadProgress.collectAsState()
 
             var currentTab by remember { mutableStateOf(AppTab.TO_READ) }
             var detailManga by remember { mutableStateOf<MangaEntry?>(null) }
@@ -70,7 +80,7 @@ class MainActivity : ComponentActivity() {
                 persisted.library.find { it.id == sel.id } ?: sel
             }
 
-            MangaFlowTheme(themeMode = persisted.themeMode) {
+            TsuzukiTheme(themeMode = persisted.themeMode) {
                 if (activeDetail != null) {
                     val inLib = persisted.library.any { it.id == activeDetail.id }
                     MangaDetailScreen(
@@ -165,19 +175,70 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                // AniList Connection & Theme Sheet
+                // AniList Connection, Theme & Updates Sheet
                 if (showAniListSheet) {
                     AniListProfileSheet(
                         account = persisted.account,
                         themeMode = persisted.themeMode,
                         isSyncing = isSyncing,
+                        isCheckingUpdate = isCheckingUpdate,
+                        currentVersion = BuildConfig.VERSION_NAME,
                         onDismiss = { showAniListSheet = false },
                         onImportUsername = { vm.importByUsername(it) },
                         onConnectToken = { vm.connectWithToken(it) },
                         onSaveClientId = { vm.saveOAuthClientId(it) },
                         onSyncNow = { vm.syncNow() },
                         onDisconnect = { vm.disconnectAniList() },
-                        onThemeChange = { vm.setThemeMode(it) }
+                        onThemeChange = { vm.setThemeMode(it) },
+                        onCheckUpdate = { vm.checkForUpdates(silent = false) }
+                    )
+                }
+
+                // GitHub Auto-Update Dialog
+                availableUpdate?.let { release ->
+                    AlertDialog(
+                        onDismissRequest = {
+                            if (updateDownloadProgress == null) vm.dismissUpdateDialog()
+                        },
+                        icon = { Icon(Icons.Rounded.SystemUpdate, contentDescription = null) },
+                        title = { Text("Aggiornamento ${release.versionTag}") },
+                        text = {
+                            Column(
+                                modifier = Modifier.verticalScroll(rememberScrollState())
+                            ) {
+                                Text(
+                                    if (release.notes.isNotBlank()) release.notes
+                                    else "È disponibile una nuova versione di Tsuzuki su GitHub."
+                                )
+                                updateDownloadProgress?.let { progress ->
+                                    Spacer(Modifier.height(14.dp))
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        "Download in corso: ${(progress * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = { vm.downloadAndInstallUpdate(release) },
+                                enabled = updateDownloadProgress == null
+                            ) {
+                                Text(if (updateDownloadProgress == null) "Scarica e installa" else "Download...")
+                            }
+                        },
+                        dismissButton = {
+                            if (updateDownloadProgress == null) {
+                                TextButton(onClick = { vm.dismissUpdateDialog() }) {
+                                    Text("Più tardi")
+                                }
+                            }
+                        }
                     )
                 }
             }

@@ -1,4 +1,4 @@
-# MangaFlow
+# Tsuzuki
 
 Un'app Android open source, veloce e minimale per tenere traccia **esclusivamente di Manga, Manhwa e Manhua** — costruita in **Kotlin + Jetpack Compose + Material 3 1.5.0**, con **Binge Mode** gratuita e sincronizzazione **AniList**.
 
@@ -11,8 +11,8 @@ Un'app Android open source, veloce e minimale per tenere traccia **esclusivament
 
 ## Funzionalità principali
 
-- **Da Leggere (stile MangaTime):** lista pulita con copertina, titolo a pillola, prossimo capitolo + capitoli rimanenti (`+N`), streak giornaliera 🔥 e conteggio giornaliero/settimanale.
-- **1-Tap `+1` con Annulla & Feedback Aptico:** tocca `✓` per segnare subito un capitolo letto.
+- **Da Leggere (stile MangaTime):** lista pulita con copertina, titolo a pillola, prossimo capitolo + capitoli rimanenti (`+N`), streak giornaliera ðŸ”¥ e conteggio giornaliero/settimanale.
+- **1-Tap `+1` con Annulla & Feedback Aptico:** tocca `âœ“` per segnare subito un capitolo letto.
 - **Binge Mode (100% gratis):** tocca `⚡` (o tieni premuto `✓`) per segnare più capitoli insieme:
   - Pulsanti rapidi (`+1`, `+5`, `+10`, `+25`, `+50`, `Ultimo`)
   - Slider e inserimento numerico diretto
@@ -22,14 +22,15 @@ Un'app Android open source, veloce e minimale per tenere traccia **esclusivament
 - **Libreria completa:** 5 stati (*In lettura*, *Da iniziare*, *Completati*, *In pausa*, *Abbandonati*), voti personali e possibilità di impostare manualmente il numero di capitoli usciti per manhwa in corso.
 - **Integrazione AniList:**
   - **Import rapido:** inserisci il tuo username AniList pubblico per importare subito la lista.
-  - **Sync bidirezionale (OAuth):** ogni capitolo, stato o voto aggiornato in MangaFlow si sincronizza automaticamente con AniList.
+  - **Sync bidirezionale (OAuth):** ogni capitolo, stato o voto aggiornato in Tsuzuki si sincronizza automaticamente con AniList.
 - **Temi Material 3:** AMOLED Scuro, Material You Dinamico e Chiaro.
+- **Auto-Updater integrato da GitHub:** controlla automaticamente le nuove release su GitHub, scarica l'APK in-app con barra di avanzamento e avvia l'installazione in un tap.
 
 ---
 
 ## Installazione
 
-Scarica l'ultimo APK firmato dalla sezione [**Releases**](https://github.com/FABIVSSS/MangaFlow/releases/latest) e installalo sul tuo dispositivo Android (Android 8.0+).
+Scarica l'ultimo APK firmato dalla sezione [**Releases**](https://github.com/FABIVSSS/Tsuzuki/releases/latest) e installalo sul tuo dispositivo Android (Android 8.0+).
 
 ---
 
@@ -38,7 +39,7 @@ Scarica l'ultimo APK firmato dalla sezione [**Releases**](https://github.com/FAB
 1. Apri l'app e tocca l'icona **Sync** in alto a destra (oppure **AniList** nella tab *Libreria*).
 2. Per importare solo la lista, inserisci il tuo **Username AniList** e tocca **Importa da AniList**.
 3. Per la **sincronizzazione bidirezionale**:
-   - Tocca **Crea Client** (apre [anilist.co/settings/developer](https://anilist.co/settings/developer)) e imposta come **Redirect URL** `mangaflow://auth`.
+   - Tocca **Crea Client** (apre [anilist.co/settings/developer](https://anilist.co/settings/developer)) e imposta come **Redirect URL** `tsuzuki://auth`.
    - Incolla il **Client ID** nell'app e tocca **Accedi con AniList**.
 
 ---
@@ -48,8 +49,8 @@ Scarica l'ultimo APK firmato dalla sezione [**Releases**](https://github.com/FAB
 Requisiti: **JDK 17+**, **Android SDK (API 37.0)**, **Gradle 9.3.1+** (incluso tramite Gradle Wrapper).
 
 ```bash
-git clone https://github.com/FABIVSSS/MangaFlow.git
-cd MangaFlow
+git clone https://github.com/FABIVSSS/Tsuzuki.git
+cd Tsuzuki
 ./gradlew assembleDebug
 ```
 

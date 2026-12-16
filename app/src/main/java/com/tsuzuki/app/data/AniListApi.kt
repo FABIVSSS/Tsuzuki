@@ -1,4 +1,4 @@
-package com.mangaflow.app.data
+package com.tsuzuki.app.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

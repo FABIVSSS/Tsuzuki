@@ -1,4 +1,4 @@
-package com.mangaflow.app.ui.screens
+package com.tsuzuki.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -27,10 +27,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.mangaflow.app.data.MangaEntry
-import com.mangaflow.app.data.MangaRepository
-import com.mangaflow.app.data.ReadLogEntry
-import com.mangaflow.app.data.ReadingStatus
+import com.tsuzuki.app.data.MangaEntry
+import com.tsuzuki.app.data.MangaRepository
+import com.tsuzuki.app.data.ReadLogEntry
+import com.tsuzuki.app.data.ReadingStatus
 
 @Composable
 fun ToReadScreen(
@@ -68,7 +68,7 @@ fun ToReadScreen(
                 modifier = Modifier.weight(1f)
             )
 
-            // Streak Pill (🔥 N)
+            // Streak Pill (ðŸ”¥ N)
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.surfaceContainer,
