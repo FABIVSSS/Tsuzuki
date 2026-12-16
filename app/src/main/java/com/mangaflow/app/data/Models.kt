@@ -1,0 +1,113 @@
+package com.mangaflow.app.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class ReadingStatus(val label: String, val aniListValue: String) {
+    READING("In lettura", "CURRENT"),
+    PLANNING("Da iniziare", "PLANNING"),
+    COMPLETED("Completati", "COMPLETED"),
+    PAUSED("In pausa", "PAUSED"),
+    DROPPED("Abbandonati", "DROPPED");
+
+    companion object {
+        fun fromAniList(raw: String?): ReadingStatus = when (raw?.uppercase()) {
+            "CURRENT", "REPEATING" -> READING
+            "PLANNING" -> PLANNING
+            "COMPLETED" -> COMPLETED
+            "PAUSED" -> PAUSED
+            "DROPPED" -> DROPPED
+            else -> READING
+        }
+    }
+}
+
+@Serializable
+enum class MangaOrigin(val label: String) {
+    MANGA("Manga"),
+    MANHWA("Manhwa"),
+    MANHUA("Manhua"),
+    OTHER("Altro");
+
+    companion object {
+        fun fromCountry(country: String?): MangaOrigin = when (country?.uppercase()) {
+            "KR" -> MANHWA
+            "CN", "TW" -> MANHUA
+            "JP" -> MANGA
+            else -> OTHER
+        }
+    }
+}
+
+@Serializable
+data class MangaEntry(
+    val id: Int, // AniList Media ID
+    val aniListEntryId: Int? = null,
+    val title: String,
+    val nativeTitle: String? = null,
+    val coverUrl: String? = null,
+    val bannerUrl: String? = null,
+    val description: String = "",
+    val origin: MangaOrigin = MangaOrigin.MANGA,
+    val publicationStatus: String = "RELEASING",
+    val totalChapters: Int? = null, // from AniList or user override
+    val customTotalChapters: Int? = null,
+    val totalVolumes: Int? = null,
+    val progress: Int = 0, // chapters read
+    val progressVolumes: Int = 0,
+    val score: Double = 0.0, // 0..10
+    val meanScore: Int? = null,
+    val genres: List<String> = emptyList(),
+    val status: ReadingStatus = ReadingStatus.READING,
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    val effectiveTotalChapters: Int?
+        get() = customTotalChapters ?: totalChapters
+
+    val nextChapter: Int
+        get() = progress + 1
+
+    val remainingChapters: Int?
+        get() = effectiveTotalChapters?.let { (it - progress).coerceAtLeast(0) }
+}
+
+@Serializable
+data class ReadLogEntry(
+    val id: String,
+    val mangaId: Int,
+    val mangaTitle: String,
+    val coverUrl: String? = null,
+    val fromChapter: Int,
+    val toChapter: Int,
+    val timestamp: Long = System.currentTimeMillis()
+) {
+    val delta: Int get() = (toChapter - fromChapter).coerceAtLeast(0)
+}
+
+@Serializable
+data class AniListAccount(
+    val username: String = "",
+    val userId: Int? = null,
+    val avatarUrl: String? = null,
+    val accessToken: String = "",
+    val oauthClientId: String = "",
+    val lastSyncedAt: Long = 0L
+) {
+    val isAuthenticated: Boolean get() = accessToken.isNotBlank()
+    val hasUsername: Boolean get() = username.isNotBlank()
+}
+
+@Serializable
+enum class ThemeMode(val label: String) {
+    AMOLED("AMOLED Scuro"),
+    DYNAMIC("Material You (Dinamico)"),
+    LIGHT("Chiaro")
+}
+
+@Serializable
+data class PersistedState(
+    val library: List<MangaEntry> = emptyList(),
+    val logs: List<ReadLogEntry> = emptyList(),
+    val account: AniListAccount = AniListAccount(),
+    val themeMode: ThemeMode = ThemeMode.AMOLED
+)
