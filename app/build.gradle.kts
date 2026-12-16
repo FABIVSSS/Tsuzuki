@@ -16,8 +16,8 @@ android {
         applicationId = "com.tsuzuki.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
     }
 
     buildTypes {
@@ -61,4 +61,7 @@ dependencies {
 
     // Async Image Loading (Covers)
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // Background weekly chapter refresh
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 }

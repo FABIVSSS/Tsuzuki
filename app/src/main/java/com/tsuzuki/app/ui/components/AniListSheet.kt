@@ -33,6 +33,8 @@ fun AniListProfileSheet(
     isSyncing: Boolean,
     isRefreshingChapters: Boolean,
     chapterRefreshStatus: String?,
+    weeklyAutoRefreshEnabled: Boolean,
+    lastWeeklyRefreshAt: Long,
     isCheckingUpdate: Boolean,
     currentVersion: String,
     onDismiss: () -> Unit,
@@ -41,6 +43,7 @@ fun AniListProfileSheet(
     onSaveClientId: (String) -> Unit,
     onSyncNow: () -> Unit,
     onRefreshChapters: () -> Unit,
+    onToggleWeeklyAutoRefresh: (Boolean) -> Unit,
     onDisconnect: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onCheckUpdate: () -> Unit
@@ -290,6 +293,30 @@ fun AniListProfileSheet(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Aggiornamento automatico settimanale", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            val sub = if (lastWeeklyRefreshAt > 0L) {
+                                val fmt = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault())
+                                "Ogni lunedì · ultimo: ${fmt.format(java.util.Date(lastWeeklyRefreshAt))}"
+                            } else {
+                                "Ogni lunedì mattina (solo con rete)"
+                            }
+                            Text(
+                                sub,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = weeklyAutoRefreshEnabled,
+                            onCheckedChange = onToggleWeeklyAutoRefresh
+                        )
+                    }
                     FilledTonalButton(
                         onClick = onRefreshChapters,
                         enabled = !isRefreshingChapters,

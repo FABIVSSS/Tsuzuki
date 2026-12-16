@@ -122,5 +122,7 @@ data class PersistedState(
     val library: List<MangaEntry> = emptyList(),
     val logs: List<ReadLogEntry> = emptyList(),
     val account: AniListAccount = AniListAccount(),
-    val themeMode: ThemeMode = ThemeMode.AMOLED
+    val themeMode: ThemeMode = ThemeMode.AMOLED,
+    val weeklyAutoRefreshEnabled: Boolean = true,
+    val lastWeeklyRefreshAt: Long = 0L
 )

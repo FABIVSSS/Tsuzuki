@@ -26,7 +26,7 @@ data class UiFeedback(
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo = MangaRepository(app.applicationContext)
+    private val repo = MangaRepository.getInstance(app.applicationContext)
     private val api = AniListApi()
     private val muApi = MangaUpdatesApi()
     private val updater = GitHubUpdater()
@@ -76,6 +76,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         loadExplore()
         checkForUpdates(silent = true)
+        setupWeeklyChapterRefresh()
+    }
+
+    private fun setupWeeklyChapterRefresh() {
+        val st = state.value
+        if (st.weeklyAutoRefreshEnabled) {
+            ChapterRefreshWorker.scheduleWeeklyMonday(getApplication())
+            if (ChapterRefreshWorker.shouldRunCatchUpNow(st.lastWeeklyRefreshAt)) {
+                refreshAllReadingChapters(force = false, silent = true)
+            }
+        } else {
+            ChapterRefreshWorker.cancel(getApplication())
+        }
+    }
+
+    fun setWeeklyAutoRefresh(enabled: Boolean) {
+        viewModelScope.launch {
+            repo.setWeeklyAutoRefresh(enabled)
+            if (enabled) {
+                ChapterRefreshWorker.scheduleWeeklyMonday(getApplication())
+                _feedback.tryEmit(UiFeedback("Aggiornamento automatico settimanale attivo (ogni lunedì)"))
+            } else {
+                ChapterRefreshWorker.cancel(getApplication())
+                _feedback.tryEmit(UiFeedback("Aggiornamento automatico settimanale disattivato"))
+            }
+        }
     }
 
     fun checkForUpdates(silent: Boolean = false) {
@@ -233,7 +259,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refreshAllReadingChapters(force: Boolean = false) {
+    fun refreshAllReadingChapters(force: Boolean = false, silent: Boolean = false) {
         if (_isRefreshingChapters.value) return
         chapterRefreshJob?.cancel()
         chapterRefreshJob = viewModelScope.launch {
@@ -247,7 +273,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         (force || item.externalChapters == null || (now - item.externalChaptersUpdatedAt) > staleMs)
                 }
                 if (targets.isEmpty()) {
-                    _feedback.tryEmit(UiFeedback("I capitoli delle serie in lettura sono già aggiornati"))
+                    repo.markWeeklyRefreshDone()
+                    if (!silent) {
+                        _feedback.tryEmit(UiFeedback("I capitoli delle serie in lettura sono già aggiornati"))
+                    }
                     return@launch
                 }
                 var updatedCount = 0
@@ -267,7 +296,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     delay(300)
                 }
-                _feedback.tryEmit(UiFeedback("Aggiornati $updatedCount/${targets.size} titoli da MangaUpdates"))
+                repo.markWeeklyRefreshDone()
+                if (!silent) {
+                    _feedback.tryEmit(UiFeedback("Aggiornati $updatedCount/${targets.size} titoli da MangaUpdates"))
+                }
             } finally {
                 _chapterRefreshStatus.value = null
                 _isRefreshingChapters.value = false

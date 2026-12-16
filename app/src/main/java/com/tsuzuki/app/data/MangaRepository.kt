@@ -174,9 +174,26 @@ class MangaRepository(context: Context) {
         updateState { it.copy(themeMode = mode) }
     }
 
+    suspend fun setWeeklyAutoRefresh(enabled: Boolean) {
+        updateState { it.copy(weeklyAutoRefreshEnabled = enabled) }
+    }
+
+    suspend fun markWeeklyRefreshDone() {
+        updateState { it.copy(lastWeeklyRefreshAt = System.currentTimeMillis()) }
+    }
+
     fun exportJson(): String = json.encodeToString(_state.value)
 
     companion object {
+        @Volatile
+        private var instance: MangaRepository? = null
+
+        fun getInstance(context: Context): MangaRepository {
+            return instance ?: synchronized(this) {
+                instance ?: MangaRepository(context.applicationContext).also { instance = it }
+            }
+        }
+
         fun computeStreakDays(logs: List<ReadLogEntry>): Int {
             if (logs.isEmpty()) return 0
             val zone = ZoneId.systemDefault()
