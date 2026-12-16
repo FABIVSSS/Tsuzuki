@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -127,7 +128,22 @@ fun MangaDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(bottom = 4.dp)
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val (pubBg, pubFg, pubDot) = when (manga.publicationStatus.uppercase()) {
+                            "FINISHED" -> Triple(Color(0xFF1B3B2B), Color(0xFF7BE4A8), Color(0xFF3DDC84))
+                            "HIATUS" -> Triple(Color(0xFF3E2E14), Color(0xFFFFD27D), Color(0xFFFFB74D))
+                            "CANCELLED" -> Triple(Color(0xFF421C22), Color(0xFFFF9AA2), Color(0xFFFF5252))
+                            "NOT_YET_RELEASED" -> Triple(
+                                MaterialTheme.colorScheme.secondaryContainer,
+                                MaterialTheme.colorScheme.onSecondaryContainer,
+                                MaterialTheme.colorScheme.secondary
+                            )
+                            else -> Triple(Color(0xFF16324A), Color(0xFF8CCBFF), Color(0xFF42A5F5))
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
                                 shape = RoundedCornerShape(50)
@@ -139,13 +155,36 @@ fun MangaDetailScreen(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                                 )
                             }
+                            Surface(
+                                color = pubBg,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(pubDot)
+                                    )
+                                    Text(
+                                        manga.publicationStatusLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = pubFg,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
                             if (!manga.isAniListBacked) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.tertiaryContainer,
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
-                                        "Solo locale · MangaUpdates",
+                                        "Solo locale",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
@@ -158,9 +197,13 @@ fun MangaDetailScreen(
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 3
                         )
-                        manga.meanScore?.let {
+                        val metaParts = buildList {
+                            manga.effectiveTotalChapters?.let { add("$it cap.") }
+                            manga.meanScore?.let { add("★ ${it / 10.0}") }
+                        }
+                        if (metaParts.isNotEmpty()) {
                             Text(
-                                "Media AniList: ★ ${it / 10.0}",
+                                metaParts.joinToString(" · "),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.tertiary
                             )

@@ -38,7 +38,7 @@ class ChapterRefreshWorker(
                     knownMuId = item.mangaUpdatesId
                 )
                 if (info != null) {
-                    repo.updateExternalChapters(item.id, info.seriesId, info.latestChapters)
+                    repo.updateExternalChapters(item.id, info.seriesId, info.latestChapters, info.publicationStatus)
                 }
             } catch (_: Exception) {
             }

@@ -13,7 +13,8 @@ import kotlin.math.max
 data class MangaUpdatesChapterInfo(
     val seriesId: Long,
     val latestChapters: Int?,
-    val completed: Boolean
+    val completed: Boolean,
+    val publicationStatus: String = if (completed) "FINISHED" else "RELEASING"
 )
 
 class MangaUpdatesApi {
@@ -71,10 +72,12 @@ class MangaUpdatesApi {
             val statusChapters = parseChaptersFromStatus(statusStr)
             val completed = obj["completed"]?.jsonPrimitive?.booleanOrNull ?: false
             val best = listOfNotNull(latestField, statusChapters).filter { it > 0 }.maxOrNull()
+            val pubStatus = parsePublicationStatus(statusStr, completed)
             MangaUpdatesChapterInfo(
                 seriesId = seriesId,
                 latestChapters = best,
-                completed = completed
+                completed = completed,
+                publicationStatus = pubStatus
             )
         }
     }
@@ -199,6 +202,16 @@ class MangaUpdatesApi {
             val inter = ta.intersect(tb).size.toDouble()
             val union = ta.union(tb).size.toDouble()
             return inter / union
+        }
+
+        fun parsePublicationStatus(status: String, completed: Boolean): String {
+            val lower = status.lowercase()
+            return when {
+                lower.contains("cancelled") || lower.contains("canceled") || lower.contains("discontinued") || lower.contains("axed") -> "CANCELLED"
+                lower.contains("hiatus") -> "HIATUS"
+                completed || lower.contains("complete") -> "FINISHED"
+                else -> "RELEASING"
+            }
         }
 
         fun parseChaptersFromStatus(status: String): Int? {

@@ -147,7 +147,12 @@ class MangaRepository(context: Context) {
         }
     }
 
-    suspend fun updateExternalChapters(mangaId: Int, muId: Long?, chapters: Int?) {
+    suspend fun updateExternalChapters(
+        mangaId: Int,
+        muId: Long?,
+        chapters: Int?,
+        publicationStatus: String? = null
+    ) {
         updateState { current ->
             val now = System.currentTimeMillis()
             current.copy(
@@ -156,6 +161,11 @@ class MangaRepository(context: Context) {
                         item.copy(
                             mangaUpdatesId = muId ?: item.mangaUpdatesId,
                             externalChapters = chapters ?: item.externalChapters,
+                            publicationStatus = if (!item.isAniListBacked && publicationStatus != null) {
+                                publicationStatus
+                            } else {
+                                item.publicationStatus
+                            },
                             externalChaptersUpdatedAt = now
                         )
                     } else {

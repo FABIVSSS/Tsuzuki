@@ -237,7 +237,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     knownMuId = manga.mangaUpdatesId
                 )
                 if (info != null) {
-                    repo.updateExternalChapters(manga.id, info.seriesId, info.latestChapters)
+                    repo.updateExternalChapters(manga.id, info.seriesId, info.latestChapters, info.publicationStatus)
                     if (!silent) {
                         val msg = if (info.latestChapters != null) {
                             "${manga.title}: trovati ${info.latestChapters} capitoli su MangaUpdates"
@@ -289,7 +289,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             knownMuId = item.mangaUpdatesId
                         )
                         if (info != null) {
-                            repo.updateExternalChapters(item.id, info.seriesId, info.latestChapters)
+                            repo.updateExternalChapters(item.id, info.seriesId, info.latestChapters, info.publicationStatus)
                             if (info.latestChapters != null) updatedCount++
                         }
                     } catch (_: Exception) {

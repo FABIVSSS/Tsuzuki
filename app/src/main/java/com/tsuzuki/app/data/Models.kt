@@ -74,6 +74,15 @@ data class MangaEntry(
     val isAniListBacked: Boolean
         get() = source == CatalogSource.ANILIST && id > 0
 
+    val publicationStatusLabel: String
+        get() = when (publicationStatus.uppercase()) {
+            "FINISHED" -> "Completato"
+            "HIATUS" -> "In pausa"
+            "CANCELLED" -> "Cancellato"
+            "NOT_YET_RELEASED" -> "In arrivo"
+            else -> "In corso"
+        }
+
     val effectiveTotalChapters: Int?
         get() = customTotalChapters ?: listOfNotNull(totalChapters, externalChapters).maxOrNull()
 
