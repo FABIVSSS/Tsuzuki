@@ -58,6 +58,7 @@ data class MangaEntry(
     val description: String = "",
     val origin: MangaOrigin = MangaOrigin.MANGA,
     val publicationStatus: String = "RELEASING",
+    val externalPublicationStatus: String? = null, // from MangaUpdates (preferred)
     val totalChapters: Int? = null, // from AniList
     val externalChapters: Int? = null, // auto-enriched from MangaUpdates
     val externalChaptersUpdatedAt: Long = 0L,
@@ -74,8 +75,11 @@ data class MangaEntry(
     val isAniListBacked: Boolean
         get() = source == CatalogSource.ANILIST && id > 0
 
+    val effectivePublicationStatus: String
+        get() = externalPublicationStatus ?: publicationStatus
+
     val publicationStatusLabel: String
-        get() = when (publicationStatus.uppercase()) {
+        get() = when (effectivePublicationStatus.uppercase()) {
             "FINISHED" -> "Completato"
             "HIATUS" -> "In pausa"
             "CANCELLED" -> "Cancellato"

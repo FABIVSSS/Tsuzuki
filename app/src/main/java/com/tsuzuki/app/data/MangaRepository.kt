@@ -77,7 +77,7 @@ class MangaRepository(context: Context) {
             val clamped = newProgress.coerceAtLeast(0)
             val old = target.progress
             val total = target.effectiveTotalChapters
-            val isFinished = target.publicationStatus != "RELEASING"
+            val isFinished = target.effectivePublicationStatus != "RELEASING"
             val newStatus = when {
                 isFinished && total != null && clamped >= total && total > 0 -> ReadingStatus.COMPLETED
                 target.status == ReadingStatus.PLANNING && clamped > 0 -> ReadingStatus.READING
@@ -128,6 +128,7 @@ class MangaRepository(context: Context) {
                         customTotalChapters = local.customTotalChapters,
                         mangaUpdatesId = local.mangaUpdatesId,
                         externalChapters = local.externalChapters,
+                        externalPublicationStatus = local.externalPublicationStatus,
                         externalChaptersUpdatedAt = local.externalChaptersUpdatedAt
                     )
                 } else {
@@ -161,11 +162,7 @@ class MangaRepository(context: Context) {
                         item.copy(
                             mangaUpdatesId = muId ?: item.mangaUpdatesId,
                             externalChapters = chapters ?: item.externalChapters,
-                            publicationStatus = if (!item.isAniListBacked && publicationStatus != null) {
-                                publicationStatus
-                            } else {
-                                item.publicationStatus
-                            },
+                            externalPublicationStatus = publicationStatus ?: item.externalPublicationStatus,
                             externalChaptersUpdatedAt = now
                         )
                     } else {

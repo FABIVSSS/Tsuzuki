@@ -269,8 +269,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val staleMs = 12L * 60L * 60L * 1000L
                 val targets = state.value.library.filter { item ->
                     item.status == ReadingStatus.READING &&
-                        item.customTotalChapters == null &&
-                        (force || item.externalChapters == null || (now - item.externalChaptersUpdatedAt) > staleMs)
+                        (force || item.externalChapters == null || item.externalPublicationStatus == null || (now - item.externalChaptersUpdatedAt) > staleMs)
                 }
                 if (targets.isEmpty()) {
                     repo.markWeeklyRefreshDone()

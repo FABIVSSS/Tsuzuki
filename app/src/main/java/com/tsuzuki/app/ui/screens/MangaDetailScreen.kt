@@ -48,7 +48,7 @@ fun MangaDetailScreen(
 
     LaunchedEffect(manga.id, inLibrary) {
         val stale = (System.currentTimeMillis() - manga.externalChaptersUpdatedAt) > 24L * 60L * 60L * 1000L
-        if (inLibrary && manga.customTotalChapters == null && (manga.effectiveTotalChapters == null || stale)) {
+        if (inLibrary && (manga.externalPublicationStatus == null || (manga.customTotalChapters == null && (manga.effectiveTotalChapters == null || stale)))) {
             onRefreshChapters(true)
         }
     }
@@ -128,7 +128,7 @@ fun MangaDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(bottom = 4.dp)
                     ) {
-                        val (pubBg, pubFg, pubDot) = when (manga.publicationStatus.uppercase()) {
+                        val (pubBg, pubFg, pubDot) = when (manga.effectivePublicationStatus.uppercase()) {
                             "FINISHED" -> Triple(Color(0xFF1B3B2B), Color(0xFF7BE4A8), Color(0xFF3DDC84))
                             "HIATUS" -> Triple(Color(0xFF3E2E14), Color(0xFFFFD27D), Color(0xFFFFB74D))
                             "CANCELLED" -> Triple(Color(0xFF421C22), Color(0xFFFF9AA2), Color(0xFFFF5252))

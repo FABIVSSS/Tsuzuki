@@ -205,11 +205,12 @@ class MangaUpdatesApi {
         }
 
         fun parsePublicationStatus(status: String, completed: Boolean): String {
-            val lower = status.lowercase()
+            val head = status.lines().take(2).joinToString(" ").lowercase()
             return when {
-                lower.contains("cancelled") || lower.contains("canceled") || lower.contains("discontinued") || lower.contains("axed") -> "CANCELLED"
-                lower.contains("hiatus") -> "HIATUS"
-                completed || lower.contains("complete") -> "FINISHED"
+                head.contains("cancelled") || head.contains("canceled") || head.contains("discontinued") || head.contains("axed") -> "CANCELLED"
+                head.contains("hiatus") -> "HIATUS"
+                head.contains("ongoing") -> "RELEASING"
+                completed || head.contains("complete") -> "FINISHED"
                 else -> "RELEASING"
             }
         }
