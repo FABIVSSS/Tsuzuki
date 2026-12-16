@@ -20,7 +20,7 @@ Un'app Android open source, veloce e minimale per tenere traccia **esclusivament
 - **Esplora solo Manga / Manhwa / Manhua (AniList + MangaUpdates):** ricerca unificata su AniList e MangaUpdates (per trovare anche webcomic OEL, manhwa nuovissimi e manhua non presenti su AniList), filtri per origine (*In tendenza*, *Manhwa*, *Manga*, *Manhua*) e generi.
 - **Capitoli e stati aggiornati da MangaUpdates:** arricchimento automatico dell'ultimo capitolo disponibile e dello stato di pubblicazione (*In corso*, *Completato*, *In pausa*, *Cancellato*) per tutte le serie, con aggiornamento singolo dalla scheda, pulsante massivo manuale e **aggiornamento automatico giornaliero** (configurabile tra *Ogni giorno*, *Ogni 3 giorni*, *Settimanale*, *Disattivato*) via WorkManager.
 - **Cronologia & Statistiche:** streak, capitoli totali, distribuzione libreria e storico delle sessioni di lettura.
-- **Libreria completa:** 5 stati (*In lettura*, *Da iniziare*, *Completati*, *In pausa*, *Abbandonati*), voti personali e possibilità di impostare manualmente il numero di capitoli usciti per manhwa in corso.
+- **Libreria completa con ordinamento e filtri avanzati:** 5 stati (*In lettura*, *Da iniziare*, *Completati*, *In pausa*, *Abbandonati*), pannello *Filtra e ordina* con 7 criteri di ordinamento (*Ultima lettura*, *Progresso %*, *Capitoli mancanti*, *Capitoli letti*, *Titolo*, *Voto personale*, *Media voti*, crescente/decrescente) e filtri per stato pubblicazione, origine e capitoli da leggere.
 - **Integrazione AniList:**
   - **Import rapido:** inserisci il tuo username AniList pubblico per importare subito la lista.
   - **Sync bidirezionale (OAuth):** ogni capitolo, stato o voto aggiornato in Tsuzuki si sincronizza automaticamente con AniList.
