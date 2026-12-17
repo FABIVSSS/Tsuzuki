@@ -213,12 +213,31 @@ enum class AutoRefreshFrequency(val label: String, val intervalDays: Long) {
 }
 
 @Serializable
+enum class ThemeBackground(
+    val label: String,
+    val darkHex: Long,
+    val lightHex: Long
+) {
+    DEFAULT("Predefinito", 0xFF141418, 0xFFFAF9FC),
+    PURE_BLACK("Nero / Bianco", 0xFF000000, 0xFFFFFFFF),
+    CHARCOAL("Carbone", 0xFF1E2026, 0xFFE8E9EE),
+    MIDNIGHT("Notte", 0xFF12214A, 0xFFDCE6FA),
+    SLATE("Ardesia", 0xFF1B2B3C, 0xFFDDE7F0),
+    ABYSS("Abisso", 0xFF0F353B, 0xFFD5EFF2),
+    FOREST("Foresta", 0xFF143524, 0xFFD8EFE0),
+    PLUM("Prugna", 0xFF2D1942, 0xFFEADDF8),
+    BURGUNDY("Bordeaux", 0xFF3E1624, 0xFFF7DCE4),
+    SEPIA("Seppia", 0xFF342719, 0xFFF3E4CE)
+}
+
+@Serializable
 data class PersistedState(
     val library: List<MangaEntry> = emptyList(),
     val logs: List<ReadLogEntry> = emptyList(),
     val account: AniListAccount = AniListAccount(),
     val themeMode: ThemeMode = ThemeMode.AMOLED,
     val themeAccent: ThemeAccent = ThemeAccent.CORAL,
+    val themeBackground: ThemeBackground = ThemeBackground.DEFAULT,
     val collections: List<MangaCollection> = emptyList(),
     val weeklyAutoRefreshEnabled: Boolean = true,
     val autoRefreshFrequency: AutoRefreshFrequency = AutoRefreshFrequency.DAILY,

@@ -18,84 +18,93 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.tsuzuki.app.data.ThemeAccent
+import com.tsuzuki.app.data.ThemeBackground
 import com.tsuzuki.app.data.ThemeMode
 
 fun ThemeAccent.swatchColor(): Color = Color(swatchHex)
 
-private fun buildDarkScheme(accent: ThemeAccent, amoled: Boolean): ColorScheme {
+private fun buildDarkScheme(
+    accent: ThemeAccent,
+    backgroundChoice: ThemeBackground,
+    amoled: Boolean
+): ColorScheme {
+    val rawBg = Color(backgroundChoice.darkHex)
+    val bg = when {
+        amoled && (backgroundChoice == ThemeBackground.DEFAULT || backgroundChoice == ThemeBackground.PURE_BLACK) ->
+            Color(0xFF000000)
+        amoled -> lerp(Color(0xFF000000), rawBg, 0.80f)
+        else -> rawBg
+    }
+    val lift = Color(0xFFFFFFFF)
+    val isPureBlack = bg == Color(0xFF000000)
+    val containerLowest = if (isPureBlack) Color(0xFF000000) else lerp(bg, Color.Black, 0.25f)
+    val containerLow = lerp(bg, lift, if (isPureBlack) 0.05f else 0.055f)
+    val container = lerp(bg, lift, if (isPureBlack) 0.085f else 0.095f)
+    val containerHigh = lerp(bg, lift, if (isPureBlack) 0.13f else 0.145f)
+    val containerHighest = lerp(bg, lift, if (isPureBlack) 0.175f else 0.195f)
+    val surfaceVariant = lerp(bg, lift, 0.08f)
+    val outline = lerp(bg, lift, 0.24f)
+    val outlineVariant = lerp(bg, lift, 0.15f)
+
     val primary = Color(accent.swatchHex)
     val onPrimary = if (primary.luminance() > 0.45f) Color(0xFF141214) else Color.White
-    val primaryContainer = lerp(Color(if (amoled) 0xFF101014 else 0xFF1A1B20), primary, 0.28f)
+    val primaryContainer = lerp(containerHigh, primary, 0.28f)
     val onPrimaryContainer = lerp(primary, Color.White, 0.72f)
     val secondary = lerp(primary, Color(0xFF9BB6FF), 0.55f)
     val onSecondary = if (secondary.luminance() > 0.45f) Color(0xFF0E1320) else Color.White
-    val secondaryContainer = lerp(Color(if (amoled) 0xFF14161D else 0xFF1E222B), secondary, 0.24f)
+    val secondaryContainer = lerp(containerHigh, secondary, 0.24f)
     val onSecondaryContainer = lerp(secondary, Color.White, 0.75f)
     val tertiary = Color(0xFFFFB74D)
 
-    return if (amoled) {
-        darkColorScheme(
-            primary = primary,
-            onPrimary = onPrimary,
-            primaryContainer = primaryContainer,
-            onPrimaryContainer = onPrimaryContainer,
-            secondary = secondary,
-            onSecondary = onSecondary,
-            secondaryContainer = secondaryContainer,
-            onSecondaryContainer = onSecondaryContainer,
-            tertiary = tertiary,
-            onTertiary = Color(0xFF261700),
-            background = Color(0xFF000000),
-            onBackground = Color(0xFFF3F3F7),
-            surface = Color(0xFF000000),
-            onSurface = Color(0xFFF3F3F7),
-            surfaceVariant = Color(0xFF14151A),
-            onSurfaceVariant = Color(0xFFA0A3B1),
-            surfaceContainerLowest = Color(0xFF000000),
-            surfaceContainerLow = Color(0xFF0C0D11),
-            surfaceContainer = Color(0xFF13151B),
-            surfaceContainerHigh = Color(0xFF1C1E26),
-            surfaceContainerHighest = Color(0xFF252833),
-            outline = Color(0xFF353846),
-            outlineVariant = Color(0xFF232530)
-        )
-    } else {
-        darkColorScheme(
-            primary = primary,
-            onPrimary = onPrimary,
-            primaryContainer = primaryContainer,
-            onPrimaryContainer = onPrimaryContainer,
-            secondary = secondary,
-            onSecondary = onSecondary,
-            secondaryContainer = secondaryContainer,
-            onSecondaryContainer = onSecondaryContainer,
-            tertiary = tertiary,
-            onTertiary = Color(0xFF261700),
-            background = Color(0xFF141418),
-            onBackground = Color(0xFFF2F2F7),
-            surface = Color(0xFF141418),
-            onSurface = Color(0xFFF2F2F7),
-            surfaceVariant = Color(0xFF22232B),
-            onSurfaceVariant = Color(0xFFABAEC0),
-            surfaceContainerLowest = Color(0xFF0F0F13),
-            surfaceContainerLow = Color(0xFF1A1B20),
-            surfaceContainer = Color(0xFF20222A),
-            surfaceContainerHigh = Color(0xFF292B35),
-            surfaceContainerHighest = Color(0xFF323542),
-            outline = Color(0xFF454858),
-            outlineVariant = Color(0xFF2E303E)
-        )
-    }
+    return darkColorScheme(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = secondary,
+        onSecondary = onSecondary,
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = onSecondaryContainer,
+        tertiary = tertiary,
+        onTertiary = Color(0xFF261700),
+        background = bg,
+        onBackground = Color(0xFFF3F3F7),
+        surface = bg,
+        onSurface = Color(0xFFF3F3F7),
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = lerp(Color(0xFFA6A9B8), bg, 0.08f),
+        surfaceContainerLowest = containerLowest,
+        surfaceContainerLow = containerLow,
+        surfaceContainer = container,
+        surfaceContainerHigh = containerHigh,
+        surfaceContainerHighest = containerHighest,
+        outline = outline,
+        outlineVariant = outlineVariant
+    )
 }
 
-private fun buildLightScheme(accent: ThemeAccent): ColorScheme {
+private fun buildLightScheme(
+    accent: ThemeAccent,
+    backgroundChoice: ThemeBackground
+): ColorScheme {
+    val bg = Color(backgroundChoice.lightHex)
+    val shade = Color(0xFF1A1822)
+    val containerLowest = lerp(bg, Color.White, 0.55f)
+    val containerLow = lerp(bg, shade, 0.035f)
+    val container = lerp(bg, shade, 0.065f)
+    val containerHigh = lerp(bg, shade, 0.105f)
+    val containerHighest = lerp(bg, shade, 0.145f)
+    val surfaceVariant = lerp(bg, shade, 0.065f)
+    val outline = lerp(bg, shade, 0.46f)
+    val outlineVariant = lerp(bg, shade, 0.14f)
+
     val raw = Color(accent.swatchHex)
     val primary = lerp(raw, Color(0xFF1A1214), 0.24f)
     val onPrimary = Color.White
-    val primaryContainer = lerp(raw, Color.White, 0.78f)
+    val primaryContainer = lerp(raw, bg, 0.78f)
     val onPrimaryContainer = lerp(raw, Color(0xFF120C0E), 0.68f)
     val secondary = lerp(primary, Color(0xFF3E5BA9), 0.50f)
-    val secondaryContainer = lerp(secondary, Color.White, 0.80f)
+    val secondaryContainer = lerp(secondary, bg, 0.80f)
     val onSecondaryContainer = lerp(secondary, Color(0xFF0B1328), 0.65f)
 
     return lightColorScheme(
@@ -109,19 +118,19 @@ private fun buildLightScheme(accent: ThemeAccent): ColorScheme {
         onSecondaryContainer = onSecondaryContainer,
         tertiary = Color(0xFFD97706),
         onTertiary = Color.White,
-        background = Color(0xFFFAF9FC),
+        background = bg,
         onBackground = Color(0xFF16161B),
-        surface = Color(0xFFFAF9FC),
+        surface = bg,
         onSurface = Color(0xFF16161B),
-        surfaceVariant = Color(0xFFECEAEF),
+        surfaceVariant = surfaceVariant,
         onSurfaceVariant = Color(0xFF565766),
-        surfaceContainerLowest = Color(0xFFFFFFFF),
-        surfaceContainerLow = Color(0xFFF5F3F8),
-        surfaceContainer = Color(0xFFF0EEF4),
-        surfaceContainerHigh = Color(0xFFE7E4EE),
-        surfaceContainerHighest = Color(0xFFDFDCE7),
-        outline = Color(0xFF7B7C8C),
-        outlineVariant = Color(0xFFD8D5E2)
+        surfaceContainerLowest = containerLowest,
+        surfaceContainerLow = containerLow,
+        surfaceContainer = container,
+        surfaceContainerHigh = containerHigh,
+        surfaceContainerHighest = containerHighest,
+        outline = outline,
+        outlineVariant = outlineVariant
     )
 }
 
@@ -182,6 +191,7 @@ private val ExpressiveTypography = Typography(
 fun TsuzukiTheme(
     themeMode: ThemeMode,
     themeAccent: ThemeAccent = ThemeAccent.CORAL,
+    themeBackground: ThemeBackground = ThemeBackground.DEFAULT,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -192,13 +202,14 @@ fun TsuzukiTheme(
         ThemeMode.DYNAMIC -> systemDark
     }
     val colorScheme = when (themeMode) {
-        ThemeMode.AMOLED -> buildDarkScheme(themeAccent, amoled = true)
-        ThemeMode.DARK -> buildDarkScheme(themeAccent, amoled = false)
-        ThemeMode.LIGHT -> buildLightScheme(themeAccent)
+        ThemeMode.AMOLED -> buildDarkScheme(themeAccent, themeBackground, amoled = true)
+        ThemeMode.DARK -> buildDarkScheme(themeAccent, themeBackground, amoled = false)
+        ThemeMode.LIGHT -> buildLightScheme(themeAccent, themeBackground)
         ThemeMode.DYNAMIC -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (systemDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         } else {
-            if (systemDark) buildDarkScheme(themeAccent, amoled = false) else buildLightScheme(themeAccent)
+            if (systemDark) buildDarkScheme(themeAccent, themeBackground, amoled = false)
+            else buildLightScheme(themeAccent, themeBackground)
         }
     }
 

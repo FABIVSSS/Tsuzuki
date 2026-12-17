@@ -132,7 +132,8 @@ class MainActivity : ComponentActivity() {
 
             TsuzukiTheme(
                 themeMode = persisted.themeMode,
-                themeAccent = persisted.themeAccent
+                themeAccent = persisted.themeAccent,
+                themeBackground = persisted.themeBackground
             ) {
                 if (activeDetail != null) {
                     val inLib = persisted.library.any { it.id == activeDetail.id }
@@ -273,6 +274,7 @@ class MainActivity : ComponentActivity() {
                                     account = persisted.account,
                                     themeMode = persisted.themeMode,
                                     themeAccent = persisted.themeAccent,
+                                    themeBackground = persisted.themeBackground,
                                     isSyncing = isSyncing,
                                     isRefreshingChapters = isRefreshingChapters,
                                     chapterRefreshStatus = chapterRefreshStatus,
@@ -292,6 +294,7 @@ class MainActivity : ComponentActivity() {
                                     onDisconnect = { vm.disconnectAniList() },
                                     onThemeModeChange = { vm.setThemeMode(it) },
                                     onThemeAccentChange = { vm.setThemeAccent(it) },
+                                    onThemeBackgroundChange = { vm.setThemeBackground(it) },
                                     onExportBackup = { vm.exportBackup(it) },
                                     onImportBackup = { vm.importBackup(it) },
                                     onCheckUpdate = { vm.checkForUpdates(silent = false) }

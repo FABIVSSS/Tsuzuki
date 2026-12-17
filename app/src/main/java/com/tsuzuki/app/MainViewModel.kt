@@ -693,6 +693,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setThemeBackground(background: ThemeBackground) {
+        viewModelScope.launch {
+            repo.setThemeBackground(background)
+        }
+    }
+
     fun setNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repo.setNotificationsEnabled(enabled)

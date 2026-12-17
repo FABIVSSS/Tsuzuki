@@ -13,6 +13,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -43,6 +44,7 @@ import coil.compose.AsyncImage
 import com.tsuzuki.app.data.AniListAccount
 import com.tsuzuki.app.data.AutoRefreshFrequency
 import com.tsuzuki.app.data.ThemeAccent
+import com.tsuzuki.app.data.ThemeBackground
 import com.tsuzuki.app.data.ThemeMode
 import java.text.SimpleDateFormat
 import java.time.LocalDateTime
@@ -56,6 +58,7 @@ fun SettingsScreen(
     account: AniListAccount,
     themeMode: ThemeMode,
     themeAccent: ThemeAccent,
+    themeBackground: ThemeBackground = ThemeBackground.DEFAULT,
     isSyncing: Boolean,
     isRefreshingChapters: Boolean,
     chapterRefreshStatus: String?,
@@ -75,6 +78,7 @@ fun SettingsScreen(
     onDisconnect: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onThemeAccentChange: (ThemeAccent) -> Unit,
+    onThemeBackgroundChange: (ThemeBackground) -> Unit = {},
     onExportBackup: (Uri) -> Unit,
     onImportBackup: (Uri) -> Unit,
     onCheckUpdate: () -> Unit
@@ -520,6 +524,76 @@ fun SettingsScreen(
                                 Icon(
                                     Icons.Rounded.Check,
                                     contentDescription = accent.label,
+                                    tint = if (c.luminance() > 0.45f) Color(0xFF141214) else Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+                val previewDark = when (themeMode) {
+                    ThemeMode.AMOLED, ThemeMode.DARK -> true
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DYNAMIC -> isSystemInDarkTheme()
+                }
+                val systemDarkNow = isSystemInDarkTheme()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Colore sfondo",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        if (isDynamicActive) "Material You" else themeBackground.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(if (isDynamicActive) 0.45f else 1f)
+                ) {
+                    ThemeBackground.entries.forEach { bgChoice ->
+                        val c = Color(if (previewDark) bgChoice.darkHex else bgChoice.lightHex)
+                        val isSelected = themeBackground == bgChoice
+                        val borderColor = if (isSelected && !isDynamicActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(c)
+                                .border(
+                                    width = if (isSelected && !isDynamicActive) 2.5.dp else 1.2.dp,
+                                    color = borderColor,
+                                    shape = CircleShape
+                                )
+                                .clickable {
+                                    onThemeBackgroundChange(bgChoice)
+                                    if (isDynamicActive) {
+                                        onThemeModeChange(if (systemDarkNow) ThemeMode.DARK else ThemeMode.LIGHT)
+                                    }
+                                }
+                        ) {
+                            if (isSelected && !isDynamicActive) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = bgChoice.label,
                                     tint = if (c.luminance() > 0.45f) Color(0xFF141214) else Color.White,
                                     modifier = Modifier.size(20.dp)
                                 )

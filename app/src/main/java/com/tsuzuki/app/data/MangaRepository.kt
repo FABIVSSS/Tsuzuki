@@ -214,6 +214,10 @@ class MangaRepository(context: Context) {
         updateState { it.copy(themeAccent = accent) }
     }
 
+    suspend fun setThemeBackground(background: ThemeBackground) {
+        updateState { it.copy(themeBackground = background) }
+    }
+
     suspend fun createCollection(
         name: String,
         description: String,
