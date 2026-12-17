@@ -59,6 +59,7 @@ enum class PublicationFilter(val label: String, val rawKey: String?) {
 enum class BacklogFilter(val label: String) {
     ALL("Tutti"),
     HAS_UNREAD("Con capitoli da leggere"),
+    RECENTLY_UPDATED("Aggiornati di recente"),
     CAUGHT_UP("In pari (0 mancanti)"),
     LOCAL_ONLY("Solo locali (MangaUpdates)")
 }
@@ -83,6 +84,8 @@ fun LibraryScreen(
     account: AniListAccount,
     filterState: LibraryFilterState,
     onFilterStateChange: (LibraryFilterState) -> Unit,
+    hideNovels: Boolean = false,
+    onToggleHideNovels: () -> Unit = {},
     titlesListState: LazyListState = rememberLazyListState(),
     collectionsListState: LazyListState = rememberLazyListState(),
     collectionDetailListState: LazyListState = rememberLazyListState(),
@@ -116,16 +119,19 @@ fun LibraryScreen(
     val activeExtraFiltersCount = remember(
         filterState.selectedOrigin,
         filterState.selectedPubFilter,
-        filterState.selectedBacklog
+        filterState.selectedBacklog,
+        hideNovels
     ) {
         var c = 0
         if (filterState.selectedOrigin != null) c++
         if (filterState.selectedPubFilter != PublicationFilter.ALL) c++
         if (filterState.selectedBacklog != BacklogFilter.ALL) c++
+        if (hideNovels) c++
         c
     }
 
-    val filtered = remember(library, filterState) {
+    val filtered = remember(library, filterState, hideNovels) {
+        val sevenDaysAgo = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
         val base = library.filter { item ->
             val matchStatus = filterState.selectedStatus == null || item.status == filterState.selectedStatus
             val matchOrigin = filterState.selectedOrigin == null || item.origin == filterState.selectedOrigin
@@ -134,12 +140,13 @@ fun LibraryScreen(
             val matchBacklog = when (filterState.selectedBacklog) {
                 BacklogFilter.ALL -> true
                 BacklogFilter.HAS_UNREAD -> (item.remainingChapters ?: 0) > 0
+                BacklogFilter.RECENTLY_UPDATED -> item.lastNewChapterAt >= sevenDaysAgo
                 BacklogFilter.CAUGHT_UP -> item.remainingChapters == 0 && (item.effectiveTotalChapters ?: 0) > 0
                 BacklogFilter.LOCAL_ONLY -> !item.isAniListBacked
             }
-            val matchSearch = filterState.search.isBlank() ||
-                item.title.contains(filterState.search.trim(), ignoreCase = true)
-            matchStatus && matchOrigin && matchPub && matchBacklog && matchSearch
+            val matchNovel = !hideNovels || !item.isNovel
+            val matchSearch = item.matchesQuery(filterState.search)
+            matchStatus && matchOrigin && matchPub && matchBacklog && matchNovel && matchSearch
         }
 
         when (filterState.sortOption) {
@@ -414,6 +421,17 @@ fun LibraryScreen(
                             )
                         }
                     }
+                    if (hideNovels) {
+                        item {
+                            InputChip(
+                                selected = true,
+                                onClick = onToggleHideNovels,
+                                label = { Text("No Novel") },
+                                trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                                shape = RoundedCornerShape(50)
+                            )
+                        }
+                    }
                     item {
                         Text(
                             "${filtered.size} risultati",
@@ -645,6 +663,12 @@ fun LibraryScreen(
                             shape = RoundedCornerShape(50)
                         )
                     }
+                    FilterChip(
+                        selected = hideNovels,
+                        onClick = onToggleHideNovels,
+                        label = { Text("Nascondi Novel") },
+                        shape = RoundedCornerShape(50)
+                    )
                 }
 
                 Button(
@@ -1031,6 +1055,19 @@ private fun LibraryMangaCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    manga.mediaFormatLabel?.let { fmt ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                fmt,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                     if (manga.score > 0.0) {
                         Text(
                             "· ★ ${"%.1f".format(manga.score)}",

@@ -219,10 +219,12 @@ class MainActivity : ComponentActivity() {
                                     query = exploreQuery,
                                     activeFilter = exploreFilter,
                                     activeGenre = exploreGenre,
+                                    hideNovels = persisted.hideNovels,
                                     listState = exploreListState,
                                     onQueryChange = { vm.setExploreQuery(it) },
                                     onFilterChange = { vm.setExploreFilter(it) },
                                     onGenreToggle = { vm.setExploreGenre(it) },
+                                    onToggleHideNovels = { vm.setHideNovels(!persisted.hideNovels) },
                                     onAdd = { item, status -> vm.addToLibrary(item, status) },
                                     onOpenDetail = { detailManga = it }
                                 )
@@ -230,7 +232,8 @@ class MainActivity : ComponentActivity() {
                                 AppTab.HISTORY -> HistoryStatsScreen(
                                     library = persisted.library,
                                     logs = persisted.logs,
-                                    listState = historyListState
+                                    listState = historyListState,
+                                    onOpenDetail = { detailManga = it }
                                 )
 
                                 AppTab.LIBRARY -> LibraryScreen(
@@ -239,6 +242,8 @@ class MainActivity : ComponentActivity() {
                                     account = persisted.account,
                                     filterState = libraryFilterState,
                                     onFilterStateChange = { vm.setLibraryFilterState(it) },
+                                    hideNovels = persisted.hideNovels,
+                                    onToggleHideNovels = { vm.setHideNovels(!persisted.hideNovels) },
                                     titlesListState = libraryTitlesListState,
                                     collectionsListState = libraryCollectionsListState,
                                     collectionDetailListState = libraryCollectionDetailListState,
@@ -269,6 +274,7 @@ class MainActivity : ComponentActivity() {
                                     chapterRefreshStatus = chapterRefreshStatus,
                                     autoRefreshFrequency = persisted.autoRefreshFrequency,
                                     lastWeeklyRefreshAt = persisted.lastWeeklyRefreshAt,
+                                    notificationsEnabled = persisted.notificationsEnabled,
                                     isCheckingUpdate = isCheckingUpdate,
                                     currentVersion = BuildConfig.VERSION_NAME,
                                     listState = settingsListState,
@@ -278,6 +284,7 @@ class MainActivity : ComponentActivity() {
                                     onSyncNow = { vm.syncNow() },
                                     onRefreshChapters = { vm.refreshAllReadingChapters(force = false) },
                                     onAutoRefreshFrequencyChange = { vm.setAutoRefreshFrequency(it) },
+                                    onNotificationsEnabledChange = { vm.setNotificationsEnabled(it) },
                                     onDisconnect = { vm.disconnectAniList() },
                                     onThemeModeChange = { vm.setThemeMode(it) },
                                     onThemeAccentChange = { vm.setThemeAccent(it) },

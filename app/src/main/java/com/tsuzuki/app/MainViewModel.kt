@@ -224,7 +224,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun addToLibrary(entry: MangaEntry, status: ReadingStatus = ReadingStatus.READING) {
+    fun addToLibrary(entry: MangaEntry, status: ReadingStatus = ReadingStatus.PLANNING) {
         viewModelScope.launch {
             val saved = entry.copy(status = status, updatedAt = System.currentTimeMillis())
             repo.upsertManga(saved)
@@ -545,6 +545,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setThemeAccent(accent: ThemeAccent) {
         viewModelScope.launch {
             repo.setThemeAccent(accent)
+        }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repo.setNotificationsEnabled(enabled)
+            val msg = if (enabled) "Notifiche nuovi capitoli attivate" else "Notifiche nuovi capitoli disattivate"
+            _feedback.tryEmit(UiFeedback(msg))
+        }
+    }
+
+    fun setHideNovels(hide: Boolean) {
+        viewModelScope.launch {
+            repo.setHideNovels(hide)
         }
     }
 

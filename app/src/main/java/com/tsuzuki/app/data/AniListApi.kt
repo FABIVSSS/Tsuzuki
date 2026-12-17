@@ -68,6 +68,7 @@ class AniListApi {
                 media(type: MANGA, search: ${'$'}search, countryOfOrigin: ${'$'}country, genre: ${'$'}genre, sort: ${'$'}sort, isAdult: false) {
                   id
                   title { romaji english native }
+                  synonyms
                   coverImage { extraLarge large }
                   bannerImage
                   description(asHtml: false)
@@ -137,6 +138,7 @@ class AniListApi {
                     media {
                       id
                       title { romaji english native }
+                      synonyms
                       coverImage { extraLarge large }
                       bannerImage
                       description(asHtml: false)
@@ -242,12 +244,16 @@ class AniListApi {
             .replace("&#39;", "'")
             .trim()
         val genres = m["genres"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
+        val synonyms = m["synonyms"]?.jsonArray
+            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf { s -> s.isNotBlank() } }
+            ?: emptyList()
 
         return MangaEntry(
             id = id,
             title = title,
             romajiTitle = titleObj?.get("romaji")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
             nativeTitle = titleObj?.get("native")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            synonyms = synonyms,
             mediaFormat = m["format"]?.jsonPrimitive?.contentOrNull,
             coverUrl = cover,
             bannerUrl = m["bannerImage"]?.jsonPrimitive?.contentOrNull,

@@ -1,6 +1,7 @@
 package com.tsuzuki.app.data
 
 import kotlinx.serialization.Serializable
+import java.text.Normalizer
 
 @Serializable
 enum class ReadingStatus(val label: String, val aniListValue: String) {
@@ -54,6 +55,7 @@ data class MangaEntry(
     val title: String,
     val romajiTitle: String? = null,
     val nativeTitle: String? = null,
+    val synonyms: List<String> = emptyList(),
     val mediaFormat: String? = null, // e.g. MANGA, NOVEL, ONE_SHOT
     val coverUrl: String? = null,
     val bannerUrl: String? = null,
@@ -64,6 +66,7 @@ data class MangaEntry(
     val totalChapters: Int? = null, // from AniList
     val externalChapters: Int? = null, // auto-enriched from MangaUpdates
     val externalChaptersUpdatedAt: Long = 0L,
+    val lastNewChapterAt: Long = 0L,
     val customTotalChapters: Int? = null,
     val totalVolumes: Int? = null,
     val progress: Int = 0, // chapters read
@@ -76,6 +79,25 @@ data class MangaEntry(
 ) {
     val isAniListBacked: Boolean
         get() = source == CatalogSource.ANILIST && id > 0
+
+    val isNovel: Boolean
+        get() = mediaFormat.equals("NOVEL", ignoreCase = true)
+
+    val mediaFormatLabel: String?
+        get() = when (mediaFormat?.uppercase()) {
+            "NOVEL" -> "Novel"
+            "ONE_SHOT" -> "One-shot"
+            else -> null
+        }
+
+    val alternativeTitles: List<String>
+        get() {
+            val primaryKey = title.trim().lowercase()
+            return (listOfNotNull(romajiTitle, nativeTitle) + synonyms)
+                .map { it.trim() }
+                .filter { it.isNotBlank() && it.lowercase() != primaryKey }
+                .distinctBy { it.lowercase() }
+        }
 
     val effectivePublicationStatus: String
         get() = externalPublicationStatus ?: publicationStatus
@@ -97,6 +119,26 @@ data class MangaEntry(
 
     val remainingChapters: Int?
         get() = effectiveTotalChapters?.let { (it - progress).coerceAtLeast(0) }
+
+    fun matchesQuery(rawQuery: String): Boolean {
+        val q = normalizeSearch(rawQuery)
+        if (q.isBlank()) return true
+        val qCompact = q.replace(" ", "")
+        val candidates = sequenceOf(title, romajiTitle, nativeTitle) + synonyms.asSequence()
+        return candidates.filterNotNull().any { raw ->
+            val n = normalizeSearch(raw)
+            n.contains(q) || (qCompact.length >= 2 && n.replace(" ", "").contains(qCompact))
+        }
+    }
+
+    companion object {
+        private fun normalizeSearch(raw: String): String {
+            return Normalizer.normalize(raw, Normalizer.Form.NFKC)
+                .lowercase()
+                .replace(Regex("[\\p{Punct}\\s]+"), " ")
+                .trim()
+        }
+    }
 }
 
 @Serializable
@@ -180,5 +222,7 @@ data class PersistedState(
     val collections: List<MangaCollection> = emptyList(),
     val weeklyAutoRefreshEnabled: Boolean = true,
     val autoRefreshFrequency: AutoRefreshFrequency = AutoRefreshFrequency.DAILY,
-    val lastWeeklyRefreshAt: Long = 0L
+    val lastWeeklyRefreshAt: Long = 0L,
+    val notificationsEnabled: Boolean = false,
+    val hideNovels: Boolean = false
 )

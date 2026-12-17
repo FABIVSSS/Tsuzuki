@@ -1,9 +1,12 @@
 package com.tsuzuki.app.ui.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -58,6 +61,7 @@ fun SettingsScreen(
     chapterRefreshStatus: String?,
     autoRefreshFrequency: AutoRefreshFrequency,
     lastWeeklyRefreshAt: Long,
+    notificationsEnabled: Boolean,
     isCheckingUpdate: Boolean,
     currentVersion: String,
     listState: LazyListState = rememberLazyListState(),
@@ -67,6 +71,7 @@ fun SettingsScreen(
     onSyncNow: () -> Unit,
     onRefreshChapters: () -> Unit,
     onAutoRefreshFrequencyChange: (AutoRefreshFrequency) -> Unit,
+    onNotificationsEnabledChange: (Boolean) -> Unit,
     onDisconnect: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onThemeAccentChange: (ThemeAccent) -> Unit,
@@ -96,6 +101,12 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) pendingRestoreUri = uri
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        onNotificationsEnabledChange(granted)
     }
 
     val isDynamicActive = themeMode == ThemeMode.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -381,6 +392,44 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("Aggiorna capitoli da MangaUpdates")
                     }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Notifiche nuovi capitoli",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            "Avvisa quando l'aggiornamento automatico trova nuovi capitoli per le serie in lettura.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = notificationsEnabled,
+                        onCheckedChange = { wantEnabled ->
+                            if (wantEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    onNotificationsEnabledChange(true)
+                                } else {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            } else {
+                                onNotificationsEnabledChange(wantEnabled)
+                            }
+                        }
+                    )
                 }
             }
         }

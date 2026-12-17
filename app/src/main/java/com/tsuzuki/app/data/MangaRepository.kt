@@ -140,7 +140,8 @@ class MangaRepository(context: Context) {
                         mangaUpdatesId = local.mangaUpdatesId,
                         externalChapters = local.externalChapters,
                         externalPublicationStatus = local.externalPublicationStatus,
-                        externalChaptersUpdatedAt = local.externalChaptersUpdatedAt
+                        externalChaptersUpdatedAt = local.externalChaptersUpdatedAt,
+                        lastNewChapterAt = local.lastNewChapterAt
                     )
                 } else {
                     r
@@ -170,11 +171,14 @@ class MangaRepository(context: Context) {
             current.copy(
                 library = current.library.map { item ->
                     if (item.id == mangaId) {
+                        val prevKnown = item.effectiveTotalChapters
+                        val hasNewChapter = chapters != null && prevKnown != null && chapters > prevKnown
                         item.copy(
                             mangaUpdatesId = muId ?: item.mangaUpdatesId,
                             externalChapters = chapters ?: item.externalChapters,
                             externalPublicationStatus = publicationStatus ?: item.externalPublicationStatus,
-                            externalChaptersUpdatedAt = now
+                            externalChaptersUpdatedAt = now,
+                            lastNewChapterAt = if (hasNewChapter) now else item.lastNewChapterAt
                         )
                     } else {
                         item
@@ -296,6 +300,14 @@ class MangaRepository(context: Context) {
 
     suspend fun markWeeklyRefreshDone() {
         updateState { it.copy(lastWeeklyRefreshAt = System.currentTimeMillis()) }
+    }
+
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
+        updateState { it.copy(notificationsEnabled = enabled) }
+    }
+
+    suspend fun setHideNovels(hide: Boolean) {
+        updateState { it.copy(hideNovels = hide) }
     }
 
     fun exportJson(): String = json.encodeToString(_state.value)

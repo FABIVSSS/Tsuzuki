@@ -183,12 +183,90 @@ fun ToReadScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(readingList, key = { it.id }) { manga ->
-                    ToReadRow(
-                        manga = manga,
-                        onIncrementOne = { onIncrementOne(manga) },
-                        onOpenBinge = { onOpenBinge(manga) },
-                        onOpenDetail = { onOpenDetail(manga) }
+                    val currentManga by rememberUpdatedState(manga)
+                    val swipeHaptic = LocalHapticFeedback.current
+                    val dismissState = rememberSwipeToDismissBoxState(
+                        confirmValueChange = { value ->
+                            when (value) {
+                                SwipeToDismissBoxValue.StartToEnd -> {
+                                    swipeHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onIncrementOne(currentManga)
+                                }
+                                SwipeToDismissBoxValue.EndToStart -> {
+                                    swipeHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onOpenBinge(currentManga)
+                                }
+                                SwipeToDismissBoxValue.Settled -> {}
+                            }
+                            false
+                        },
+                        positionalThreshold = { it * 0.28f }
                     )
+                    SwipeToDismissBox(
+                        state = dismissState,
+                        backgroundContent = {
+                            val dir = dismissState.dismissDirection
+                            val bgColor = when (dir) {
+                                SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primaryContainer
+                                SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.tertiaryContainer
+                                SwipeToDismissBoxValue.Settled -> Color.Transparent
+                            }
+                            val alignment = when (dir) {
+                                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                                else -> Alignment.CenterEnd
+                            }
+                            Box(
+                                contentAlignment = alignment,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(bgColor)
+                                    .padding(horizontal = 24.dp)
+                            ) {
+                                if (dir == SwipeToDismissBoxValue.StartToEnd) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Add,
+                                            contentDescription = "+1",
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Text(
+                                            "+1 cap.",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                } else if (dir == SwipeToDismissBoxValue.EndToStart) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            "Binge",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Icon(
+                                            Icons.Rounded.Bolt,
+                                            contentDescription = "Binge",
+                                            tint = MaterialTheme.colorScheme.onTertiaryContainer
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    ) {
+                        ToReadRow(
+                            manga = manga,
+                            onIncrementOne = { onIncrementOne(manga) },
+                            onOpenBinge = { onOpenBinge(manga) },
+                            onOpenDetail = { onOpenDetail(manga) }
+                        )
+                    }
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                         thickness = 0.7.dp,
@@ -214,6 +292,7 @@ private fun ToReadRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
             .clickable(onClick = onOpenDetail)
             .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {

@@ -186,6 +186,19 @@ fun MangaDetailScreen(
                                     )
                                 }
                             }
+                            manga.mediaFormatLabel?.let { fmt ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        fmt,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
                             if (!manga.isAniListBacked) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -228,13 +241,13 @@ fun MangaDetailScreen(
             ) {
                 if (!inLibrary) {
                     Button(
-                        onClick = { onAddToLibrary(ReadingStatus.READING) },
+                        onClick = { onAddToLibrary(ReadingStatus.PLANNING) },
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.fillMaxWidth().height(52.dp)
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Aggiungi a 'Da Leggere'")
+                        Text("Aggiungi a 'Da iniziare'")
                     }
                 } else {
                     // Big Binge Mode CTA
@@ -439,6 +452,34 @@ fun MangaDetailScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+
+                // Alternative titles (other languages / romaji / native)
+                val altTitles = remember(manga.id, manga.title, manga.romajiTitle, manga.nativeTitle, manga.synonyms) {
+                    manga.alternativeTitles
+                }
+                if (altTitles.isNotEmpty()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Text(
+                                "Titoli alternativi",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                altTitles.joinToString("\n"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }

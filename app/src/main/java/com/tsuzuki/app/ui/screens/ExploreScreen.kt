@@ -36,9 +36,11 @@ fun ExploreScreen(
     query: String,
     activeFilter: ExploreFilter,
     activeGenre: String?,
+    hideNovels: Boolean = false,
     onQueryChange: (String) -> Unit,
     onFilterChange: (ExploreFilter) -> Unit,
     onGenreToggle: (String) -> Unit,
+    onToggleHideNovels: () -> Unit = {},
     onAdd: (MangaEntry, ReadingStatus) -> Unit,
     onOpenDetail: (MangaEntry) -> Unit,
     listState: LazyListState = rememberLazyListState()
@@ -94,6 +96,17 @@ fun ExploreScreen(
                     shape = RoundedCornerShape(50)
                 )
             }
+            item {
+                FilterChip(
+                    selected = hideNovels,
+                    onClick = onToggleHideNovels,
+                    label = { Text("No Novel") },
+                    leadingIcon = if (hideNovels) {
+                        { Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else null,
+                    shape = RoundedCornerShape(50)
+                )
+            }
         }
 
         Spacer(Modifier.height(6.dp))
@@ -127,6 +140,9 @@ fun ExploreScreen(
                 CircularProgressIndicator()
             }
         } else {
+            val displayedResults = remember(results, hideNovels) {
+                if (hideNovels) results.filterNot { it.isNovel } else results
+            }
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp).let {
@@ -135,12 +151,12 @@ fun ExploreScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(results, key = { it.id }) { item ->
+                items(displayedResults, key = { it.id }) { item ->
                     val inLibrary = libraryIds.contains(item.id)
                     ExploreMangaCard(
                         manga = item,
                         inLibrary = inLibrary,
-                        onAdd = { onAdd(item, ReadingStatus.READING) },
+                        onAdd = { onAdd(item, ReadingStatus.PLANNING) },
                         onClick = { onOpenDetail(item) }
                     )
                 }
@@ -202,6 +218,19 @@ private fun ExploreMangaCard(
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
+                    }
+                    manga.mediaFormatLabel?.let { fmt ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                fmt,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                     if (manga.source == CatalogSource.MANGAUPDATES) {
                         Surface(

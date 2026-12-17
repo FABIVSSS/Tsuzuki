@@ -213,8 +213,7 @@ fun ManageCollectionTitlesDialog(
         mutableStateListOf<Int>().apply { addAll(collection.mangaIds) }
     }
     val filtered = remember(library, search) {
-        val q = search.trim()
-        val list = if (q.isBlank()) library else library.filter { it.title.contains(q, ignoreCase = true) }
+        val list = if (search.isBlank()) library else library.filter { it.matchesQuery(search) }
         list.sortedByDescending { selectedIds.contains(it.id) }
     }
 
