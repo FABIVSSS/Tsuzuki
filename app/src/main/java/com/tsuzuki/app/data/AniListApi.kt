@@ -54,12 +54,30 @@ class AniListApi {
         }
     }
 
+    suspend fun fetchMediaTags(): List<String> {
+        val query = """
+            query {
+              MediaTagCollection {
+                name
+              }
+            }
+        """.trimIndent()
+        val data = executeGraphQl(query)
+        val arr = data["MediaTagCollection"]?.jsonArray ?: return emptyList()
+        return arr.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { s -> s.isNotBlank() } }
+            .distinct()
+            .sorted()
+    }
+
     suspend fun searchManga(
         search: String? = null,
         countryOfOrigin: String? = null,
         includedGenres: List<String> = emptyList(),
         excludedGenres: List<String> = emptyList(),
+        includedTags: List<String> = emptyList(),
+        excludedTags: List<String> = emptyList(),
         statuses: List<String> = emptyList(),
+        excludedStatuses: List<String> = emptyList(),
         formats: List<String> = emptyList(),
         sort: String = "TRENDING_DESC",
         page: Int = 1,
@@ -73,7 +91,10 @@ class AniListApi {
               ${'$'}country: CountryCode,
               ${'$'}genreIn: [String],
               ${'$'}genreNotIn: [String],
+              ${'$'}tagIn: [String],
+              ${'$'}tagNotIn: [String],
               ${'$'}statusIn: [MediaStatus],
+              ${'$'}statusNotIn: [MediaStatus],
               ${'$'}formatIn: [MediaFormat],
               ${'$'}sort: [MediaSort]
             ) {
@@ -84,10 +105,12 @@ class AniListApi {
                   countryOfOrigin: ${'$'}country,
                   genre_in: ${'$'}genreIn,
                   genre_not_in: ${'$'}genreNotIn,
+                  tag_in: ${'$'}tagIn,
+                  tag_not_in: ${'$'}tagNotIn,
                   status_in: ${'$'}statusIn,
+                  status_not_in: ${'$'}statusNotIn,
                   format_in: ${'$'}formatIn,
-                  sort: ${'$'}sort,
-                  isAdult: false
+                  sort: ${'$'}sort
                 ) {
                   id
                   title { romaji english native }
@@ -115,7 +138,10 @@ class AniListApi {
             if (!countryOfOrigin.isNullOrBlank()) put("country", countryOfOrigin)
             if (includedGenres.isNotEmpty()) put("genreIn", buildJsonArray { includedGenres.forEach { add(it) } })
             if (excludedGenres.isNotEmpty()) put("genreNotIn", buildJsonArray { excludedGenres.forEach { add(it) } })
+            if (includedTags.isNotEmpty()) put("tagIn", buildJsonArray { includedTags.forEach { add(it) } })
+            if (excludedTags.isNotEmpty()) put("tagNotIn", buildJsonArray { excludedTags.forEach { add(it) } })
             if (statuses.isNotEmpty()) put("statusIn", buildJsonArray { statuses.forEach { add(it) } })
+            if (excludedStatuses.isNotEmpty()) put("statusNotIn", buildJsonArray { excludedStatuses.forEach { add(it) } })
             if (formats.isNotEmpty()) put("formatIn", buildJsonArray { formats.forEach { add(it) } })
         }
 

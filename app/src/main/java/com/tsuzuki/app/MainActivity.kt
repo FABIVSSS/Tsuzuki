@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
             val exploreResults by vm.exploreResults.collectAsState()
             val isExploreLoading by vm.isExploreLoading.collectAsState()
             val exploreFilterState by vm.exploreFilterState.collectAsState()
+            val availableTags by vm.availableTags.collectAsState()
             val exploreQuery by vm.exploreQuery.collectAsState()
             val libraryFilterState by vm.libraryFilterState.collectAsState()
             val isSyncing by vm.isSyncing.collectAsState()
@@ -220,11 +221,13 @@ class MainActivity : ComponentActivity() {
                                     isLoading = isExploreLoading,
                                     query = exploreQuery,
                                     filterState = exploreFilterState,
+                                    availableTags = availableTags,
                                     hideNovels = persisted.hideNovels,
                                     listState = exploreListState,
                                     onQueryChange = { vm.setExploreQuery(it) },
                                     onFilterStateChange = { vm.setExploreFilterState(it) },
                                     onResetFilters = { vm.resetExploreFilters() },
+                                    onLoadTags = { vm.ensureTagsLoaded() },
                                     onToggleHideNovels = { vm.setHideNovels(!persisted.hideNovels) },
                                     onAdd = { item, status -> vm.addToLibrary(item, status) },
                                     onOpenDetail = { detailManga = it }

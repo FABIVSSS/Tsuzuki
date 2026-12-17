@@ -38,7 +38,10 @@ data class ExploreFilterState(
     val sort: ExploreSort = ExploreSort.TRENDING,
     val includedGenres: Set<String> = emptySet(),
     val excludedGenres: Set<String> = emptySet(),
+    val includedTags: Set<String> = emptySet(),
+    val excludedTags: Set<String> = emptySet(),
     val includedStatuses: Set<ExploreStatus> = emptySet(),
+    val excludedStatuses: Set<ExploreStatus> = emptySet(),
     val hideInLibrary: Boolean = false
 ) {
     val activeCount: Int
@@ -47,7 +50,10 @@ data class ExploreFilterState(
             (if (sort != ExploreSort.TRENDING) 1 else 0) +
             includedGenres.size +
             excludedGenres.size +
+            includedTags.size +
+            excludedTags.size +
             includedStatuses.size +
+            excludedStatuses.size +
             (if (hideInLibrary) 1 else 0)
 }
 
@@ -82,6 +88,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _exploreFilterState = MutableStateFlow(ExploreFilterState())
     val exploreFilterState: StateFlow<ExploreFilterState> = _exploreFilterState.asStateFlow()
+
+    private val _availableTags = MutableStateFlow<List<String>>(emptyList())
+    val availableTags: StateFlow<List<String>> = _availableTags.asStateFlow()
 
     private val _exploreQuery = MutableStateFlow("")
     val exploreQuery: StateFlow<String> = _exploreQuery.asStateFlow()
@@ -118,8 +127,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         loadExplore()
+        ensureTagsLoaded()
         checkForUpdates(silent = true)
         setupWeeklyChapterRefresh()
+    }
+
+    fun ensureTagsLoaded() {
+        if (_availableTags.value.isNotEmpty()) return
+        viewModelScope.launch {
+            runCatching { api.fetchMediaTags() }
+                .onSuccess { if (it.isNotEmpty()) _availableTags.value = it }
+        }
     }
 
     private fun setupWeeklyChapterRefresh() {
@@ -197,7 +215,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             prev.sort != next.sort ||
             prev.includedGenres != next.includedGenres ||
             prev.excludedGenres != next.excludedGenres ||
-            prev.includedStatuses != next.includedStatuses
+            prev.includedTags != next.includedTags ||
+            prev.excludedTags != next.excludedTags ||
+            prev.includedStatuses != next.includedStatuses ||
+            prev.excludedStatuses != next.excludedStatuses
         if (needsReload) {
             loadExplore()
         }
@@ -225,7 +246,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val formats = if (state.value.hideNovels) listOf("MANGA", "ONE_SHOT") else emptyList()
                 val includedGenres = f.includedGenres.toList()
                 val excludedGenres = f.excludedGenres.toList()
+                val includedTags = f.includedTags.toList()
+                val excludedTags = f.excludedTags.toList()
                 val statuses = f.includedStatuses.map { it.apiValue }
+                val excludedStatuses = f.excludedStatuses.map { it.apiValue }
                 val singleCountry = if (f.includedOrigins.size == 1 && f.excludedOrigins.isEmpty()) {
                     when (f.includedOrigins.first()) {
                         MangaOrigin.MANGA -> "JP"
@@ -252,7 +276,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     countryOfOrigin = singleCountry,
                                     includedGenres = includedGenres,
                                     excludedGenres = excludedGenres,
+                                    includedTags = includedTags,
+                                    excludedTags = excludedTags,
                                     statuses = statuses,
+                                    excludedStatuses = excludedStatuses,
                                     formats = formats,
                                     sort = sortKey,
                                     perPage = perPage
@@ -267,15 +294,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val alList = alDeferred.await().filter { matchesOrigin(it.origin) }
                         val muList = muDeferred.await()
                         val alNormTitles = alList.map { MangaUpdatesApi.normalizeTitle(it.title) }.toSet()
-                        val extraFromMu = muList.filter { mu ->
+                        val extraFromMu = if (f.includedTags.isNotEmpty()) emptyList() else muList.filter { mu ->
                             val norm = MangaUpdatesApi.normalizeTitle(mu.title)
                             val matchTitle = norm.isNotBlank() && !alNormTitles.contains(norm)
                             val matchCountry = matchesOrigin(mu.origin)
                             val muGenresLower = mu.genres.map { it.lowercase() }.toSet()
                             val matchIncGenres = f.includedGenres.all { it.lowercase() in muGenresLower }
                             val matchExcGenres = f.excludedGenres.none { it.lowercase() in muGenresLower }
-                            val matchStatus = f.includedStatuses.isEmpty() ||
-                                f.includedStatuses.any { it.apiValue.equals(mu.effectivePublicationStatus, ignoreCase = true) }
+                            val matchStatus = (f.includedStatuses.isEmpty() ||
+                                f.includedStatuses.any { it.apiValue.equals(mu.effectivePublicationStatus, ignoreCase = true) }) &&
+                                f.excludedStatuses.none { it.apiValue.equals(mu.effectivePublicationStatus, ignoreCase = true) }
                             matchTitle && matchCountry && matchIncGenres && matchExcGenres && matchStatus
                         }
                         alList + extraFromMu
@@ -286,7 +314,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         countryOfOrigin = singleCountry,
                         includedGenres = includedGenres,
                         excludedGenres = excludedGenres,
+                        includedTags = includedTags,
+                        excludedTags = excludedTags,
                         statuses = statuses,
+                        excludedStatuses = excludedStatuses,
                         formats = formats,
                         sort = f.sort.apiValue,
                         perPage = perPage

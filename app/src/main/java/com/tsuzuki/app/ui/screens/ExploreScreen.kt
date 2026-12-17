@@ -38,6 +38,7 @@ private val AllExploreGenres = listOf(
     "Drama",
     "Ecchi",
     "Fantasy",
+    "Hentai",
     "Horror",
     "Mahou Shoujo",
     "Mecha",
@@ -66,10 +67,12 @@ fun ExploreScreen(
     isLoading: Boolean,
     query: String,
     filterState: ExploreFilterState,
+    availableTags: List<String> = emptyList(),
     hideNovels: Boolean = false,
     onQueryChange: (String) -> Unit,
     onFilterStateChange: (ExploreFilterState) -> Unit,
     onResetFilters: () -> Unit,
+    onLoadTags: () -> Unit = {},
     onToggleHideNovels: () -> Unit = {},
     onAdd: (MangaEntry, ReadingStatus) -> Unit,
     onOpenDetail: (MangaEntry) -> Unit,
@@ -209,6 +212,20 @@ fun ExploreScreen(
                         shape = RoundedCornerShape(50)
                     )
                 }
+                items(filterState.excludedStatuses.toList(), key = { "st_exc_${it.name}" }) { st ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onFilterStateChange(filterState.copy(excludedStatuses = filterState.excludedStatuses - st)) },
+                        label = { Text("No ${st.label}") },
+                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        shape = RoundedCornerShape(50),
+                        colors = InputChipDefaults.inputChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    )
+                }
                 items(filterState.includedGenres.sorted(), key = { "inc_$it" }) { g ->
                     InputChip(
                         selected = true,
@@ -223,6 +240,29 @@ fun ExploreScreen(
                         selected = true,
                         onClick = { onFilterStateChange(filterState.copy(excludedGenres = filterState.excludedGenres - g)) },
                         label = { Text("No $g") },
+                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        shape = RoundedCornerShape(50),
+                        colors = InputChipDefaults.inputChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    )
+                }
+                items(filterState.includedTags.sorted(), key = { "tag_inc_$it" }) { t ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onFilterStateChange(filterState.copy(includedTags = filterState.includedTags - t)) },
+                        label = { Text("#$t") },
+                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+                items(filterState.excludedTags.sorted(), key = { "tag_exc_$it" }) { t ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onFilterStateChange(filterState.copy(excludedTags = filterState.excludedTags - t)) },
+                        label = { Text("No #$t") },
                         trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
                         shape = RoundedCornerShape(50),
                         colors = InputChipDefaults.inputChipColors(
@@ -334,6 +374,11 @@ fun ExploreScreen(
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var draft by remember(showFilterSheet) { mutableStateOf(filterState) }
         var draftHideNovels by remember(showFilterSheet) { mutableStateOf(hideNovels) }
+        var tagQuery by remember(showFilterSheet) { mutableStateOf("") }
+
+        LaunchedEffect(Unit) {
+            if (availableTags.isEmpty()) onLoadTags()
+        }
 
         ModalBottomSheet(
             onDismissRequest = { showFilterSheet = false },
@@ -440,11 +485,11 @@ fun ExploreScreen(
 
                 HorizontalDivider()
 
-                // Publication Status (multi-select)
+                // Publication Status (tri-state: include / exclude / neutral)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Stato pubblicazione", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Puoi selezionarne più di uno (nessuno = tutti).",
+                        "1 tap: includi · 2 tap: escludi · 3 tap: reset",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -454,17 +499,39 @@ fun ExploreScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ExploreStatus.entries.forEach { st ->
-                        val selected = st in draft.includedStatuses
+                        val isInc = st in draft.includedStatuses
+                        val isExc = st in draft.excludedStatuses
                         FilterChip(
-                            selected = selected,
+                            selected = isInc || isExc,
                             onClick = {
-                                val next = if (selected) draft.includedStatuses - st else draft.includedStatuses + st
-                                draft = draft.copy(includedStatuses = next)
+                                draft = when {
+                                    !isInc && !isExc -> draft.copy(includedStatuses = draft.includedStatuses + st)
+                                    isInc -> draft.copy(
+                                        includedStatuses = draft.includedStatuses - st,
+                                        excludedStatuses = draft.excludedStatuses + st
+                                    )
+                                    else -> draft.copy(excludedStatuses = draft.excludedStatuses - st)
+                                }
                             },
                             label = { Text(st.label) },
-                            leadingIcon = if (selected) {
-                                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                            } else null,
+                            leadingIcon = when {
+                                isInc -> {
+                                    { Icon(Icons.Rounded.Check, contentDescription = "Incluso", modifier = Modifier.size(16.dp)) }
+                                }
+                                isExc -> {
+                                    { Icon(Icons.Rounded.Close, contentDescription = "Escluso", modifier = Modifier.size(16.dp)) }
+                                }
+                                else -> null
+                            },
+                            colors = if (isExc) {
+                                FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            } else {
+                                FilterChipDefaults.filterChipColors()
+                            },
                             shape = RoundedCornerShape(50)
                         )
                     }
@@ -522,6 +589,102 @@ fun ExploreScreen(
                             shape = RoundedCornerShape(50)
                         )
                     }
+                }
+
+                HorizontalDivider()
+
+                // Tags (searchable, tri-state: include / exclude / neutral)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Tag", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Cerca tra tutti i tag AniList · 1 tap: includi · 2 tap: escludi · 3 tap: reset",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedTextField(
+                    value = tagQuery,
+                    onValueChange = { tagQuery = it },
+                    placeholder = { Text("Es. Isekai, Seinen, Reincarnation, Murim...") },
+                    leadingIcon = { Icon(Icons.Rounded.Tag, contentDescription = null) },
+                    trailingIcon = {
+                        if (tagQuery.isNotEmpty()) {
+                            IconButton(onClick = { tagQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Pulisci")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                val selectedTags = remember(draft.includedTags, draft.excludedTags) {
+                    draft.includedTags.sorted() + draft.excludedTags.sorted()
+                }
+                val matchingTags = remember(availableTags, tagQuery, draft.includedTags, draft.excludedTags) {
+                    val q = tagQuery.trim().lowercase()
+                    if (q.isEmpty()) emptyList()
+                    else {
+                        val active = draft.includedTags + draft.excludedTags
+                        val starts = availableTags.filter { it !in active && it.lowercase().startsWith(q) }
+                        val contains = availableTags.filter {
+                            it !in active && !it.lowercase().startsWith(q) && it.lowercase().contains(q)
+                        }
+                        (starts + contains).take(20)
+                    }
+                }
+                val visibleTags = selectedTags + matchingTags
+                if (visibleTags.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        visibleTags.forEach { tag ->
+                            val isInc = tag in draft.includedTags
+                            val isExc = tag in draft.excludedTags
+                            FilterChip(
+                                selected = isInc || isExc,
+                                onClick = {
+                                    draft = when {
+                                        !isInc && !isExc -> draft.copy(includedTags = draft.includedTags + tag)
+                                        isInc -> draft.copy(
+                                            includedTags = draft.includedTags - tag,
+                                            excludedTags = draft.excludedTags + tag
+                                        )
+                                        else -> draft.copy(excludedTags = draft.excludedTags - tag)
+                                    }
+                                },
+                                label = { Text(tag) },
+                                leadingIcon = when {
+                                    isInc -> {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Incluso", modifier = Modifier.size(16.dp)) }
+                                    }
+                                    isExc -> {
+                                        { Icon(Icons.Rounded.Close, contentDescription = "Escluso", modifier = Modifier.size(16.dp)) }
+                                    }
+                                    else -> null
+                                },
+                                colors = if (isExc) {
+                                    FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                } else {
+                                    FilterChipDefaults.filterChipColors()
+                                },
+                                shape = RoundedCornerShape(50)
+                            )
+                        }
+                    }
+                } else if (tagQuery.isNotBlank()) {
+                    Text(
+                        if (availableTags.isEmpty()) "Caricamento tag in corso..."
+                        else "Nessun tag trovato per \"${tagQuery.trim()}\".",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 HorizontalDivider()
