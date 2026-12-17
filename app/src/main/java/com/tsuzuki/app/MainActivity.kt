@@ -27,12 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.tsuzuki.app.data.MangaEntry
 import com.tsuzuki.app.ui.components.BingeReadingSheet
+import com.tsuzuki.app.ui.components.CompletionCelebrationOverlay
 import com.tsuzuki.app.ui.screens.*
 import com.tsuzuki.app.ui.theme.TsuzukiTheme
 import kotlinx.coroutines.launch
 
 enum class AppTab(val label: String, val icon: ImageVector) {
-    TO_READ("Da Leggere", Icons.AutoMirrored.Rounded.MenuBook),
+    TO_READ("In lettura", Icons.AutoMirrored.Rounded.MenuBook),
     EXPLORE("Esplora", Icons.Rounded.Explore),
     HISTORY("Cronologia", Icons.Rounded.Schedule),
     LIBRARY("Libreria", Icons.Rounded.Layers),
@@ -61,6 +62,7 @@ class MainActivity : ComponentActivity() {
             val availableUpdate by vm.availableUpdate.collectAsState()
             val isCheckingUpdate by vm.isCheckingUpdate.collectAsState()
             val updateDownloadProgress by vm.updateDownloadProgress.collectAsState()
+            val celebrationManga by vm.celebrationManga.collectAsState()
 
             var currentTab by remember { mutableStateOf(AppTab.TO_READ) }
             var detailManga by remember { mutableStateOf<MangaEntry?>(null) }
@@ -139,6 +141,7 @@ class MainActivity : ComponentActivity() {
                         inLibrary = inLib,
                         isRefreshingChapters = isRefreshingChapters,
                         collections = persisted.collections,
+                        snackbarHostState = snackbarHostState,
                         onBack = { detailManga = null },
                         onAddToLibrary = { st -> vm.addToLibrary(activeDetail, st) },
                         onUpdate = { updated -> vm.updateMangaEntry(updated) },
@@ -307,6 +310,14 @@ class MainActivity : ComponentActivity() {
                             vm.setBingeProgress(latest, newChapter)
                             bingeTarget = null
                         }
+                    )
+                }
+
+                // Completion Celebration Overlay
+                celebrationManga?.let { completed ->
+                    CompletionCelebrationOverlay(
+                        manga = completed,
+                        onDismiss = { vm.dismissCelebration() }
                     )
                 }
 

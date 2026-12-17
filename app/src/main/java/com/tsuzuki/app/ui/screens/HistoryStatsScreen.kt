@@ -478,7 +478,7 @@ fun HistoryStatsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        "Nessuna lettura registrata ancora. Segna un capitolo da 'Da Leggere' per iniziare la tua streak!",
+                        "Nessuna lettura registrata ancora. Segna un capitolo da 'In lettura' per iniziare la tua streak!",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp)

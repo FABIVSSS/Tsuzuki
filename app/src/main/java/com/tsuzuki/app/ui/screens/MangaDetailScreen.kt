@@ -39,6 +39,7 @@ fun MangaDetailScreen(
     inLibrary: Boolean,
     isRefreshingChapters: Boolean = false,
     collections: List<MangaCollection> = emptyList(),
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onBack: () -> Unit,
     onAddToLibrary: (ReadingStatus) -> Unit,
     onUpdate: (MangaEntry) -> Unit,
@@ -63,6 +64,7 @@ fun MangaDetailScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {},

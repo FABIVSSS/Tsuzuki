@@ -81,6 +81,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _feedback = MutableSharedFlow<UiFeedback>(extraBufferCapacity = 4)
     val feedback: SharedFlow<UiFeedback> = _feedback.asSharedFlow()
 
+    private val _celebrationManga = MutableStateFlow<MangaEntry?>(null)
+    val celebrationManga: StateFlow<MangaEntry?> = _celebrationManga.asStateFlow()
+
+    fun dismissCelebration() {
+        _celebrationManga.value = null
+    }
+
     private var searchJob: Job? = null
 
     init {
@@ -356,6 +363,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val prev = manga.progress
             val updated = repo.updateProgress(manga.id, prev + 1, logSession = true) ?: return@launch
+            if (manga.status != ReadingStatus.COMPLETED && updated.status == ReadingStatus.COMPLETED) {
+                _celebrationManga.value = updated
+            }
             _feedback.tryEmit(
                 UiFeedback(
                     message = "${manga.title} · Cap. ${updated.progress} segnato",
@@ -378,12 +388,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val old = manga.progress
             val updated = repo.updateProgress(manga.id, newProgress, logSession = true) ?: return@launch
+            val becameCompleted = manga.status != ReadingStatus.COMPLETED && updated.status == ReadingStatus.COMPLETED
+            val reopened = manga.status == ReadingStatus.COMPLETED && updated.status == ReadingStatus.READING
+            if (becameCompleted) {
+                _celebrationManga.value = updated
+            }
             val delta = newProgress - old
-            val msg = when {
+            val baseMsg = when {
                 delta > 0 -> "${manga.title}: +$delta capitoli (ora al cap. $newProgress)"
                 delta < 0 -> "${manga.title}: aggiornato al cap. $newProgress"
                 else -> "${manga.title}: nessuna modifica"
             }
+            val msg = if (reopened) "$baseMsg · spostato in In lettura" else baseMsg
             _feedback.tryEmit(UiFeedback(msg))
             syncEntryToAniList(updated)
         }
@@ -391,9 +407,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateMangaEntry(entry: MangaEntry) {
         viewModelScope.launch {
+            val prev = state.value.library.find { it.id == entry.id }
+            val total = entry.effectiveTotalChapters
+            if (entry.status == ReadingStatus.COMPLETED && total != null && total > 0 && entry.progress < total) {
+                if (prev?.status == ReadingStatus.COMPLETED) {
+                    val reopened = entry.copy(status = ReadingStatus.READING, updatedAt = System.currentTimeMillis())
+                    repo.upsertManga(reopened)
+                    syncEntryToAniList(reopened)
+                    _feedback.tryEmit(UiFeedback("${entry.title} spostato in In lettura (${entry.progress}/$total cap.)"))
+                } else {
+                    _feedback.tryEmit(UiFeedback("Segna prima tutti i $total capitoli come letti per spostarlo in Completati"))
+                }
+                return@launch
+            }
+            val becameCompleted = prev?.status != ReadingStatus.COMPLETED && entry.status == ReadingStatus.COMPLETED
             val updated = entry.copy(updatedAt = System.currentTimeMillis())
             repo.upsertManga(updated)
             syncEntryToAniList(updated)
+            if (becameCompleted) {
+                _celebrationManga.value = updated
+            }
         }
     }
 

@@ -81,6 +81,7 @@ class MangaRepository(context: Context) {
             val isFinished = target.effectivePublicationStatus != "RELEASING"
             val newStatus = when {
                 isFinished && total != null && clamped >= total && total > 0 -> ReadingStatus.COMPLETED
+                target.status == ReadingStatus.COMPLETED && total != null && total > 0 && clamped < total -> ReadingStatus.READING
                 target.status == ReadingStatus.PLANNING && clamped > 0 -> ReadingStatus.READING
                 else -> target.status
             }
@@ -173,12 +174,25 @@ class MangaRepository(context: Context) {
                     if (item.id == mangaId) {
                         val prevKnown = item.effectiveTotalChapters
                         val hasNewChapter = chapters != null && prevKnown != null && chapters > prevKnown
+                        val newExternal = chapters ?: item.externalChapters
+                        val newTotal = item.customTotalChapters ?: listOfNotNull(item.totalChapters, newExternal).maxOrNull()
+                        val newStatus = if (
+                            item.status == ReadingStatus.COMPLETED &&
+                            newTotal != null &&
+                            newTotal > 0 &&
+                            item.progress < newTotal
+                        ) {
+                            ReadingStatus.READING
+                        } else {
+                            item.status
+                        }
                         item.copy(
                             mangaUpdatesId = muId ?: item.mangaUpdatesId,
-                            externalChapters = chapters ?: item.externalChapters,
+                            externalChapters = newExternal,
                             externalPublicationStatus = publicationStatus ?: item.externalPublicationStatus,
                             externalChaptersUpdatedAt = now,
-                            lastNewChapterAt = if (hasNewChapter) now else item.lastNewChapterAt
+                            lastNewChapterAt = if (hasNewChapter) now else item.lastNewChapterAt,
+                            status = newStatus
                         )
                     } else {
                         item

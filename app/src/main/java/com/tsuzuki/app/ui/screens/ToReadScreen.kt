@@ -66,7 +66,7 @@ fun ToReadScreen(
                 .padding(horizontal = 20.dp, vertical = 14.dp)
         ) {
             Text(
-                text = "Da Leggere",
+                text = "In lettura",
                 style = MaterialTheme.typography.displaySmall,
                 modifier = Modifier.weight(1f)
             )
