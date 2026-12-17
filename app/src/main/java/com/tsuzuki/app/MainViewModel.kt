@@ -33,7 +33,8 @@ enum class ExploreStatus(val label: String, val apiValue: String) {
 }
 
 data class ExploreFilterState(
-    val country: String? = null, // null = Tutte, JP, KR, CN
+    val includedOrigins: Set<MangaOrigin> = emptySet(),
+    val excludedOrigins: Set<MangaOrigin> = emptySet(),
     val sort: ExploreSort = ExploreSort.TRENDING,
     val includedGenres: Set<String> = emptySet(),
     val excludedGenres: Set<String> = emptySet(),
@@ -41,7 +42,8 @@ data class ExploreFilterState(
     val hideInLibrary: Boolean = false
 ) {
     val activeCount: Int
-        get() = (if (country != null) 1 else 0) +
+        get() = includedOrigins.size +
+            excludedOrigins.size +
             (if (sort != ExploreSort.TRENDING) 1 else 0) +
             includedGenres.size +
             excludedGenres.size +
@@ -190,7 +192,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setExploreFilterState(next: ExploreFilterState) {
         val prev = _exploreFilterState.value
         _exploreFilterState.value = next
-        val needsReload = prev.country != next.country ||
+        val needsReload = prev.includedOrigins != next.includedOrigins ||
+            prev.excludedOrigins != next.excludedOrigins ||
             prev.sort != next.sort ||
             prev.includedGenres != next.includedGenres ||
             prev.excludedGenres != next.excludedGenres ||
@@ -223,6 +226,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val includedGenres = f.includedGenres.toList()
                 val excludedGenres = f.excludedGenres.toList()
                 val statuses = f.includedStatuses.map { it.apiValue }
+                val singleCountry = if (f.includedOrigins.size == 1 && f.excludedOrigins.isEmpty()) {
+                    when (f.includedOrigins.first()) {
+                        MangaOrigin.MANGA -> "JP"
+                        MangaOrigin.MANHWA -> "KR"
+                        MangaOrigin.MANHUA -> "CN"
+                        MangaOrigin.OTHER -> null
+                    }
+                } else null
+                val needsClientOriginFilter = singleCountry == null &&
+                    (f.includedOrigins.isNotEmpty() || f.excludedOrigins.isNotEmpty())
+                val perPage = if (needsClientOriginFilter) 50 else 30
+                fun matchesOrigin(origin: MangaOrigin): Boolean {
+                    val okInc = f.includedOrigins.isEmpty() || origin in f.includedOrigins
+                    val okExc = origin !in f.excludedOrigins
+                    return okInc && okExc
+                }
                 val res = if (q != null) {
                     val sortKey = if (f.sort == ExploreSort.TRENDING) "SEARCH_MATCH" else f.sort.apiValue
                     coroutineScope {
@@ -230,12 +249,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             runCatching {
                                 api.searchManga(
                                     search = q,
-                                    countryOfOrigin = f.country,
+                                    countryOfOrigin = singleCountry,
                                     includedGenres = includedGenres,
                                     excludedGenres = excludedGenres,
                                     statuses = statuses,
                                     formats = formats,
-                                    sort = sortKey
+                                    sort = sortKey,
+                                    perPage = perPage
                                 )
                             }.getOrDefault(emptyList())
                         }
@@ -244,18 +264,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 muApi.searchSeries(query = q, perPage = 12)
                             }.getOrDefault(emptyList())
                         }
-                        val alList = alDeferred.await()
+                        val alList = alDeferred.await().filter { matchesOrigin(it.origin) }
                         val muList = muDeferred.await()
                         val alNormTitles = alList.map { MangaUpdatesApi.normalizeTitle(it.title) }.toSet()
                         val extraFromMu = muList.filter { mu ->
                             val norm = MangaUpdatesApi.normalizeTitle(mu.title)
                             val matchTitle = norm.isNotBlank() && !alNormTitles.contains(norm)
-                            val matchCountry = when (f.country) {
-                                "JP" -> mu.origin == MangaOrigin.MANGA
-                                "KR" -> mu.origin == MangaOrigin.MANHWA
-                                "CN" -> mu.origin == MangaOrigin.MANHUA
-                                else -> true
-                            }
+                            val matchCountry = matchesOrigin(mu.origin)
                             val muGenresLower = mu.genres.map { it.lowercase() }.toSet()
                             val matchIncGenres = f.includedGenres.all { it.lowercase() in muGenresLower }
                             val matchExcGenres = f.excludedGenres.none { it.lowercase() in muGenresLower }
@@ -268,13 +283,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     api.searchManga(
                         search = null,
-                        countryOfOrigin = f.country,
+                        countryOfOrigin = singleCountry,
                         includedGenres = includedGenres,
                         excludedGenres = excludedGenres,
                         statuses = statuses,
                         formats = formats,
-                        sort = f.sort.apiValue
-                    )
+                        sort = f.sort.apiValue,
+                        perPage = perPage
+                    ).filter { matchesOrigin(it.origin) }
                 }
                 _exploreResults.value = res
             } catch (e: Exception) {

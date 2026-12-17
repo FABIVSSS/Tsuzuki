@@ -28,6 +28,7 @@ import com.tsuzuki.app.ExploreSort
 import com.tsuzuki.app.ExploreStatus
 import com.tsuzuki.app.data.CatalogSource
 import com.tsuzuki.app.data.MangaEntry
+import com.tsuzuki.app.data.MangaOrigin
 import com.tsuzuki.app.data.ReadingStatus
 
 private val AllExploreGenres = listOf(
@@ -51,11 +52,10 @@ private val AllExploreGenres = listOf(
     "Thriller"
 )
 
-private val OriginOptions: List<Pair<String?, String>> = listOf(
-    null to "Tutte",
-    "JP" to "Manga",
-    "KR" to "Manhwa",
-    "CN" to "Manhua"
+private val OriginOptions: List<MangaOrigin> = listOf(
+    MangaOrigin.MANGA,
+    MangaOrigin.MANHWA,
+    MangaOrigin.MANHUA
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -177,17 +177,28 @@ fun ExploreScreen(
                         )
                     }
                 }
-                if (filterState.country != null) {
-                    val label = OriginOptions.firstOrNull { it.first == filterState.country }?.second ?: filterState.country
-                    item {
-                        InputChip(
-                            selected = true,
-                            onClick = { onFilterStateChange(filterState.copy(country = null)) },
-                            label = { Text(label) },
-                            trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
-                            shape = RoundedCornerShape(50)
+                items(filterState.includedOrigins.toList(), key = { "org_inc_${it.name}" }) { orig ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onFilterStateChange(filterState.copy(includedOrigins = filterState.includedOrigins - orig)) },
+                        label = { Text(orig.label) },
+                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+                items(filterState.excludedOrigins.toList(), key = { "org_exc_${it.name}" }) { orig ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onFilterStateChange(filterState.copy(excludedOrigins = filterState.excludedOrigins - orig)) },
+                        label = { Text("No ${orig.label}") },
+                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        shape = RoundedCornerShape(50),
+                        colors = InputChipDefaults.inputChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onErrorContainer
                         )
-                    }
+                    )
                 }
                 items(filterState.includedStatuses.toList(), key = { "st_${it.name}" }) { st ->
                     InputChip(
@@ -375,17 +386,53 @@ fun ExploreScreen(
 
                 HorizontalDivider()
 
-                // Origin
-                Text("Origine", style = MaterialTheme.typography.titleMedium)
+                // Origin / Type (tri-state: include / exclude / neutral)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Tipo / Origine", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "1 tap: includi · 2 tap: escludi · 3 tap: reset",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    OriginOptions.forEach { (code, label) ->
+                    OriginOptions.forEach { orig ->
+                        val isInc = orig in draft.includedOrigins
+                        val isExc = orig in draft.excludedOrigins
                         FilterChip(
-                            selected = draft.country == code,
-                            onClick = { draft = draft.copy(country = code) },
-                            label = { Text(label) },
+                            selected = isInc || isExc,
+                            onClick = {
+                                draft = when {
+                                    !isInc && !isExc -> draft.copy(includedOrigins = draft.includedOrigins + orig)
+                                    isInc -> draft.copy(
+                                        includedOrigins = draft.includedOrigins - orig,
+                                        excludedOrigins = draft.excludedOrigins + orig
+                                    )
+                                    else -> draft.copy(excludedOrigins = draft.excludedOrigins - orig)
+                                }
+                            },
+                            label = { Text(orig.label) },
+                            leadingIcon = when {
+                                isInc -> {
+                                    { Icon(Icons.Rounded.Check, contentDescription = "Incluso", modifier = Modifier.size(16.dp)) }
+                                }
+                                isExc -> {
+                                    { Icon(Icons.Rounded.Close, contentDescription = "Escluso", modifier = Modifier.size(16.dp)) }
+                                }
+                                else -> null
+                            },
+                            colors = if (isExc) {
+                                FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            } else {
+                                FilterChipDefaults.filterChipColors()
+                            },
                             shape = RoundedCornerShape(50)
                         )
                     }
