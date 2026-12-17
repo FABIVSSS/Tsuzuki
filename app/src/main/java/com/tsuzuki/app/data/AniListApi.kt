@@ -57,15 +57,38 @@ class AniListApi {
     suspend fun searchManga(
         search: String? = null,
         countryOfOrigin: String? = null,
-        genre: String? = null,
+        includedGenres: List<String> = emptyList(),
+        excludedGenres: List<String> = emptyList(),
+        statuses: List<String> = emptyList(),
+        formats: List<String> = emptyList(),
         sort: String = "TRENDING_DESC",
         page: Int = 1,
-        perPage: Int = 25
+        perPage: Int = 30
     ): List<MangaEntry> {
         val query = """
-            query (${'$'}page: Int, ${'$'}perPage: Int, ${'$'}search: String, ${'$'}country: CountryCode, ${'$'}genre: String, ${'$'}sort: [MediaSort]) {
+            query (
+              ${'$'}page: Int,
+              ${'$'}perPage: Int,
+              ${'$'}search: String,
+              ${'$'}country: CountryCode,
+              ${'$'}genreIn: [String],
+              ${'$'}genreNotIn: [String],
+              ${'$'}statusIn: [MediaStatus],
+              ${'$'}formatIn: [MediaFormat],
+              ${'$'}sort: [MediaSort]
+            ) {
               Page(page: ${'$'}page, perPage: ${'$'}perPage) {
-                media(type: MANGA, search: ${'$'}search, countryOfOrigin: ${'$'}country, genre: ${'$'}genre, sort: ${'$'}sort, isAdult: false) {
+                media(
+                  type: MANGA,
+                  search: ${'$'}search,
+                  countryOfOrigin: ${'$'}country,
+                  genre_in: ${'$'}genreIn,
+                  genre_not_in: ${'$'}genreNotIn,
+                  status_in: ${'$'}statusIn,
+                  format_in: ${'$'}formatIn,
+                  sort: ${'$'}sort,
+                  isAdult: false
+                ) {
                   id
                   title { romaji english native }
                   synonyms
@@ -90,7 +113,10 @@ class AniListApi {
             put("sort", buildJsonArray { add(sort) })
             if (!search.isNullOrBlank()) put("search", search.trim())
             if (!countryOfOrigin.isNullOrBlank()) put("country", countryOfOrigin)
-            if (!genre.isNullOrBlank()) put("genre", genre)
+            if (includedGenres.isNotEmpty()) put("genreIn", buildJsonArray { includedGenres.forEach { add(it) } })
+            if (excludedGenres.isNotEmpty()) put("genreNotIn", buildJsonArray { excludedGenres.forEach { add(it) } })
+            if (statuses.isNotEmpty()) put("statusIn", buildJsonArray { statuses.forEach { add(it) } })
+            if (formats.isNotEmpty()) put("formatIn", buildJsonArray { formats.forEach { add(it) } })
         }
 
         val data = executeGraphQl(query, vars)

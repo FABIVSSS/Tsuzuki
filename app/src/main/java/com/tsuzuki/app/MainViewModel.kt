@@ -15,11 +15,38 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class ExploreFilter(val label: String, val country: String?, val sort: String) {
-    TRENDING("In tendenza", null, "TRENDING_DESC"),
-    MANHWA("Manhwa", "KR", "POPULARITY_DESC"),
-    MANGA("Manga", "JP", "SCORE_DESC"),
-    MANHUA("Manhua", "CN", "POPULARITY_DESC")
+enum class ExploreSort(val label: String, val apiValue: String) {
+    TRENDING("In tendenza", "TRENDING_DESC"),
+    POPULARITY("Più popolari", "POPULARITY_DESC"),
+    SCORE("Voto più alto", "SCORE_DESC"),
+    FAVOURITES("Più preferiti", "FAVOURITES_DESC"),
+    NEWEST("Più recenti", "START_DATE_DESC"),
+    UPDATED("Aggiornati", "UPDATED_AT_DESC")
+}
+
+enum class ExploreStatus(val label: String, val apiValue: String) {
+    RELEASING("In corso", "RELEASING"),
+    FINISHED("Completato", "FINISHED"),
+    HIATUS("In pausa", "HIATUS"),
+    CANCELLED("Cancellato", "CANCELLED"),
+    NOT_YET_RELEASED("In arrivo", "NOT_YET_RELEASED")
+}
+
+data class ExploreFilterState(
+    val country: String? = null, // null = Tutte, JP, KR, CN
+    val sort: ExploreSort = ExploreSort.TRENDING,
+    val includedGenres: Set<String> = emptySet(),
+    val excludedGenres: Set<String> = emptySet(),
+    val includedStatuses: Set<ExploreStatus> = emptySet(),
+    val hideInLibrary: Boolean = false
+) {
+    val activeCount: Int
+        get() = (if (country != null) 1 else 0) +
+            (if (sort != ExploreSort.TRENDING) 1 else 0) +
+            includedGenres.size +
+            excludedGenres.size +
+            includedStatuses.size +
+            (if (hideInLibrary) 1 else 0)
 }
 
 data class UiFeedback(
@@ -51,11 +78,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _isExploreLoading = MutableStateFlow(false)
     val isExploreLoading: StateFlow<Boolean> = _isExploreLoading.asStateFlow()
 
-    private val _exploreFilter = MutableStateFlow(ExploreFilter.TRENDING)
-    val exploreFilter: StateFlow<ExploreFilter> = _exploreFilter.asStateFlow()
-
-    private val _exploreGenre = MutableStateFlow<String?>(null)
-    val exploreGenre: StateFlow<String?> = _exploreGenre.asStateFlow()
+    private val _exploreFilterState = MutableStateFlow(ExploreFilterState())
+    val exploreFilterState: StateFlow<ExploreFilterState> = _exploreFilterState.asStateFlow()
 
     private val _exploreQuery = MutableStateFlow("")
     val exploreQuery: StateFlow<String> = _exploreQuery.asStateFlow()
@@ -163,14 +187,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setExploreFilter(filter: ExploreFilter) {
-        _exploreFilter.value = filter
-        loadExplore()
+    fun setExploreFilterState(next: ExploreFilterState) {
+        val prev = _exploreFilterState.value
+        _exploreFilterState.value = next
+        val needsReload = prev.country != next.country ||
+            prev.sort != next.sort ||
+            prev.includedGenres != next.includedGenres ||
+            prev.excludedGenres != next.excludedGenres ||
+            prev.includedStatuses != next.includedStatuses
+        if (needsReload) {
+            loadExplore()
+        }
     }
 
-    fun setExploreGenre(genre: String?) {
-        _exploreGenre.value = if (_exploreGenre.value == genre) null else genre
-        loadExplore()
+    fun resetExploreFilters() {
+        setExploreFilterState(ExploreFilterState())
     }
 
     fun setExploreQuery(query: String) {
@@ -186,17 +217,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _isExploreLoading.value = true
             try {
-                val filter = _exploreFilter.value
+                val f = _exploreFilterState.value
                 val q = _exploreQuery.value.trim().takeIf { it.isNotBlank() }
+                val formats = if (state.value.hideNovels) listOf("MANGA", "ONE_SHOT") else emptyList()
+                val includedGenres = f.includedGenres.toList()
+                val excludedGenres = f.excludedGenres.toList()
+                val statuses = f.includedStatuses.map { it.apiValue }
                 val res = if (q != null) {
+                    val sortKey = if (f.sort == ExploreSort.TRENDING) "SEARCH_MATCH" else f.sort.apiValue
                     coroutineScope {
                         val alDeferred = async {
                             runCatching {
                                 api.searchManga(
                                     search = q,
-                                    countryOfOrigin = null,
-                                    genre = _exploreGenre.value,
-                                    sort = "SEARCH_MATCH"
+                                    countryOfOrigin = f.country,
+                                    includedGenres = includedGenres,
+                                    excludedGenres = excludedGenres,
+                                    statuses = statuses,
+                                    formats = formats,
+                                    sort = sortKey
                                 )
                             }.getOrDefault(emptyList())
                         }
@@ -210,16 +249,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         val alNormTitles = alList.map { MangaUpdatesApi.normalizeTitle(it.title) }.toSet()
                         val extraFromMu = muList.filter { mu ->
                             val norm = MangaUpdatesApi.normalizeTitle(mu.title)
-                            norm.isNotBlank() && !alNormTitles.contains(norm)
+                            val matchTitle = norm.isNotBlank() && !alNormTitles.contains(norm)
+                            val matchCountry = when (f.country) {
+                                "JP" -> mu.origin == MangaOrigin.MANGA
+                                "KR" -> mu.origin == MangaOrigin.MANHWA
+                                "CN" -> mu.origin == MangaOrigin.MANHUA
+                                else -> true
+                            }
+                            val muGenresLower = mu.genres.map { it.lowercase() }.toSet()
+                            val matchIncGenres = f.includedGenres.all { it.lowercase() in muGenresLower }
+                            val matchExcGenres = f.excludedGenres.none { it.lowercase() in muGenresLower }
+                            val matchStatus = f.includedStatuses.isEmpty() ||
+                                f.includedStatuses.any { it.apiValue.equals(mu.effectivePublicationStatus, ignoreCase = true) }
+                            matchTitle && matchCountry && matchIncGenres && matchExcGenres && matchStatus
                         }
                         alList + extraFromMu
                     }
                 } else {
                     api.searchManga(
                         search = null,
-                        countryOfOrigin = filter.country,
-                        genre = _exploreGenre.value,
-                        sort = filter.sort
+                        countryOfOrigin = f.country,
+                        includedGenres = includedGenres,
+                        excludedGenres = excludedGenres,
+                        statuses = statuses,
+                        formats = formats,
+                        sort = f.sort.apiValue
                     )
                 }
                 _exploreResults.value = res
@@ -603,6 +657,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setHideNovels(hide: Boolean) {
         viewModelScope.launch {
             repo.setHideNovels(hide)
+            loadExplore()
         }
     }
 

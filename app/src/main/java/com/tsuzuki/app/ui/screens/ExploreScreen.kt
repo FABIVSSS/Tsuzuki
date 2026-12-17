@@ -8,7 +8,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -21,42 +23,117 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.tsuzuki.app.ExploreFilter
+import com.tsuzuki.app.ExploreFilterState
+import com.tsuzuki.app.ExploreSort
+import com.tsuzuki.app.ExploreStatus
 import com.tsuzuki.app.data.CatalogSource
 import com.tsuzuki.app.data.MangaEntry
 import com.tsuzuki.app.data.ReadingStatus
 
-private val QuickGenres = listOf("Action", "Fantasy", "Romance", "Adventure", "Drama", "Comedy", "Mystery", "Slice of Life", "Supernatural")
+private val AllExploreGenres = listOf(
+    "Action",
+    "Adventure",
+    "Comedy",
+    "Drama",
+    "Ecchi",
+    "Fantasy",
+    "Horror",
+    "Mahou Shoujo",
+    "Mecha",
+    "Music",
+    "Mystery",
+    "Psychological",
+    "Romance",
+    "Sci-Fi",
+    "Slice of Life",
+    "Sports",
+    "Supernatural",
+    "Thriller"
+)
 
+private val OriginOptions: List<Pair<String?, String>> = listOf(
+    null to "Tutte",
+    "JP" to "Manga",
+    "KR" to "Manhwa",
+    "CN" to "Manhua"
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExploreScreen(
     results: List<MangaEntry>,
     libraryIds: Set<Int>,
     isLoading: Boolean,
     query: String,
-    activeFilter: ExploreFilter,
-    activeGenre: String?,
+    filterState: ExploreFilterState,
     hideNovels: Boolean = false,
     onQueryChange: (String) -> Unit,
-    onFilterChange: (ExploreFilter) -> Unit,
-    onGenreToggle: (String) -> Unit,
+    onFilterStateChange: (ExploreFilterState) -> Unit,
+    onResetFilters: () -> Unit,
     onToggleHideNovels: () -> Unit = {},
     onAdd: (MangaEntry, ReadingStatus) -> Unit,
     onOpenDetail: (MangaEntry) -> Unit,
     listState: LazyListState = rememberLazyListState()
 ) {
+    var showFilterSheet by remember { mutableStateOf(false) }
+
+    val totalActiveFilters = filterState.activeCount + (if (hideNovels) 1 else 0)
+
+    val displayedResults = remember(results, hideNovels, filterState.hideInLibrary, libraryIds) {
+        results.filter { item ->
+            val okNovel = !hideNovels || !item.isNovel
+            val okLib = !filterState.hideInLibrary || !libraryIds.contains(item.id)
+            okNovel && okLib
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        Text(
-            text = "Esplora",
-            style = MaterialTheme.typography.displaySmall,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
-        )
+        // Top header with Filter button
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+        ) {
+            Text(
+                text = "Esplora",
+                style = MaterialTheme.typography.displaySmall,
+                modifier = Modifier.weight(1f)
+            )
+            BadgedBox(
+                badge = {
+                    if (totalActiveFilters > 0) {
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ) {
+                            Text(totalActiveFilters.toString())
+                        }
+                    }
+                }
+            ) {
+                FilledTonalIconButton(
+                    onClick = { showFilterSheet = true },
+                    colors = if (totalActiveFilters > 0) {
+                        IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    } else {
+                        IconButtonDefaults.filledTonalIconButtonColors()
+                    }
+                ) {
+                    Icon(Icons.Rounded.Tune, contentDescription = "Filtri")
+                }
+            }
+        }
 
-        // Material 3 Pill Search Field
+        // Search Bar
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
@@ -81,73 +158,151 @@ fun ExploreScreen(
                 .padding(horizontal = 20.dp)
         )
 
-        Spacer(Modifier.height(12.dp))
-
-        // Category filter chips
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(ExploreFilter.entries) { filter ->
-                FilterChip(
-                    selected = activeFilter == filter && query.isBlank(),
-                    onClick = { onFilterChange(filter) },
-                    label = { Text(filter.label) },
-                    shape = RoundedCornerShape(50)
-                )
-            }
-            item {
-                FilterChip(
-                    selected = hideNovels,
-                    onClick = onToggleHideNovels,
-                    label = { Text("No Novel") },
-                    leadingIcon = if (hideNovels) {
-                        { Icon(Icons.Rounded.VisibilityOff, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                    } else null,
-                    shape = RoundedCornerShape(50)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        // Genre chips
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            items(QuickGenres) { genre ->
-                AssistChip(
-                    onClick = { onGenreToggle(genre) },
-                    label = { Text(genre) },
-                    shape = RoundedCornerShape(50),
-                    colors = if (activeGenre == genre) {
-                        AssistChipDefaults.assistChipColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            labelColor = MaterialTheme.colorScheme.onPrimaryContainer
+        // Compact active filter summary (only shown when filters are active)
+        if (totalActiveFilters > 0) {
+            Spacer(Modifier.height(8.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (filterState.sort != ExploreSort.TRENDING) {
+                    item {
+                        InputChip(
+                            selected = true,
+                            onClick = { onFilterStateChange(filterState.copy(sort = ExploreSort.TRENDING)) },
+                            label = { Text(filterState.sort.label) },
+                            trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                            shape = RoundedCornerShape(50)
                         )
-                    } else {
-                        AssistChipDefaults.assistChipColors()
                     }
-                )
+                }
+                if (filterState.country != null) {
+                    val label = OriginOptions.firstOrNull { it.first == filterState.country }?.second ?: filterState.country
+                    item {
+                        InputChip(
+                            selected = true,
+                            onClick = { onFilterStateChange(filterState.copy(country = null)) },
+                            label = { Text(label) },
+                            trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                }
+                items(filterState.includedStatuses.toList(), key = { "st_${it.name}" }) { st ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onFilterStateChange(filterState.copy(includedStatuses = filterState.includedStatuses - st)) },
+                        label = { Text(st.label) },
+                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+                items(filterState.includedGenres.sorted(), key = { "inc_$it" }) { g ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onFilterStateChange(filterState.copy(includedGenres = filterState.includedGenres - g)) },
+                        label = { Text(g) },
+                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+                items(filterState.excludedGenres.sorted(), key = { "exc_$it" }) { g ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onFilterStateChange(filterState.copy(excludedGenres = filterState.excludedGenres - g)) },
+                        label = { Text("No $g") },
+                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        shape = RoundedCornerShape(50),
+                        colors = InputChipDefaults.inputChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    )
+                }
+                if (hideNovels) {
+                    item {
+                        InputChip(
+                            selected = true,
+                            onClick = onToggleHideNovels,
+                            label = { Text("No Novel") },
+                            trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                }
+                if (filterState.hideInLibrary) {
+                    item {
+                        InputChip(
+                            selected = true,
+                            onClick = { onFilterStateChange(filterState.copy(hideInLibrary = false)) },
+                            label = { Text("Non in libreria") },
+                            trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                }
+                item {
+                    TextButton(
+                        onClick = {
+                            onResetFilters()
+                            if (hideNovels) onToggleHideNovels()
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("Pulisci")
+                    }
+                }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
         if (isLoading) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 CircularProgressIndicator()
             }
-        } else {
-            val displayedResults = remember(results, hideNovels) {
-                if (hideNovels) results.filterNot { it.isNovel } else results
+        } else if (displayedResults.isEmpty()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.SearchOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Text("Nessun risultato", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Prova a cambiare o rimuovere qualche filtro.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (totalActiveFilters > 0) {
+                        FilledTonalButton(
+                            onClick = {
+                                onResetFilters()
+                                if (hideNovels) onToggleHideNovels()
+                            },
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text("Ripristina filtri")
+                        }
+                    }
+                }
             }
+        } else {
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp).let {
-                    PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 100.dp)
-                },
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
@@ -158,6 +313,213 @@ fun ExploreScreen(
                         inLibrary = inLibrary,
                         onAdd = { onAdd(item, ReadingStatus.PLANNING) },
                         onClick = { onOpenDetail(item) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showFilterSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var draft by remember(showFilterSheet) { mutableStateOf(filterState) }
+        var draftHideNovels by remember(showFilterSheet) { mutableStateOf(hideNovels) }
+
+        ModalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 32.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Filtra Esplora",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = {
+                            draft = ExploreFilterState()
+                            draftHideNovels = false
+                        }
+                    ) {
+                        Text("Ripristina")
+                    }
+                }
+
+                // Sort
+                Text("Ordina per", style = MaterialTheme.typography.titleMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ExploreSort.entries.forEach { opt ->
+                        FilterChip(
+                            selected = draft.sort == opt,
+                            onClick = { draft = draft.copy(sort = opt) },
+                            label = { Text(opt.label) },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                // Origin
+                Text("Origine", style = MaterialTheme.typography.titleMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OriginOptions.forEach { (code, label) ->
+                        FilterChip(
+                            selected = draft.country == code,
+                            onClick = { draft = draft.copy(country = code) },
+                            label = { Text(label) },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                // Publication Status (multi-select)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Stato pubblicazione", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Puoi selezionarne più di uno (nessuno = tutti).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ExploreStatus.entries.forEach { st ->
+                        val selected = st in draft.includedStatuses
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                val next = if (selected) draft.includedStatuses - st else draft.includedStatuses + st
+                                draft = draft.copy(includedStatuses = next)
+                            },
+                            label = { Text(st.label) },
+                            leadingIcon = if (selected) {
+                                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                // Genres (tri-state: include / exclude / neutral)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Generi", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "1 tap: includi (tutti insieme) · 2 tap: escludi · 3 tap: reset",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AllExploreGenres.forEach { genre ->
+                        val isInc = genre in draft.includedGenres
+                        val isExc = genre in draft.excludedGenres
+                        FilterChip(
+                            selected = isInc || isExc,
+                            onClick = {
+                                draft = when {
+                                    !isInc && !isExc -> draft.copy(includedGenres = draft.includedGenres + genre)
+                                    isInc -> draft.copy(
+                                        includedGenres = draft.includedGenres - genre,
+                                        excludedGenres = draft.excludedGenres + genre
+                                    )
+                                    else -> draft.copy(excludedGenres = draft.excludedGenres - genre)
+                                }
+                            },
+                            label = { Text(genre) },
+                            leadingIcon = when {
+                                isInc -> {
+                                    { Icon(Icons.Rounded.Check, contentDescription = "Incluso", modifier = Modifier.size(16.dp)) }
+                                }
+                                isExc -> {
+                                    { Icon(Icons.Rounded.Close, contentDescription = "Escluso", modifier = Modifier.size(16.dp)) }
+                                }
+                                else -> null
+                            },
+                            colors = if (isExc) {
+                                FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            } else {
+                                FilterChipDefaults.filterChipColors()
+                            },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                // Extra options
+                Text("Opzioni", style = MaterialTheme.typography.titleMedium)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = draftHideNovels,
+                        onClick = { draftHideNovels = !draftHideNovels },
+                        label = { Text("Nascondi Novel") },
+                        leadingIcon = if (draftHideNovels) {
+                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        shape = RoundedCornerShape(50)
+                    )
+                    FilterChip(
+                        selected = draft.hideInLibrary,
+                        onClick = { draft = draft.copy(hideInLibrary = !draft.hideInLibrary) },
+                        label = { Text("Nascondi già in libreria") },
+                        leadingIcon = if (draft.hideInLibrary) {
+                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+
+                val draftCount = draft.activeCount + (if (draftHideNovels) 1 else 0)
+                Button(
+                    onClick = {
+                        showFilterSheet = false
+                        if (draftHideNovels != hideNovels) {
+                            onToggleHideNovels()
+                        }
+                        onFilterStateChange(draft)
+                    },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text(
+                        if (draftCount > 0) "Applica filtri ($draftCount)" else "Mostra tutto",
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
@@ -193,7 +555,7 @@ private fun ExploreMangaCard(
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             Column(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.weight(1f)
@@ -281,7 +643,7 @@ private fun ExploreMangaCard(
                     )
                 }
             } else {
-                FilledIconButton(onClick = onAdd) {
+                FilledTonalIconButton(onClick = onAdd) {
                     Icon(Icons.Rounded.Add, contentDescription = "Aggiungi")
                 }
             }

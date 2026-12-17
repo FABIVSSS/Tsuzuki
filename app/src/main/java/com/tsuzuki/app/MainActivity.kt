@@ -52,8 +52,7 @@ class MainActivity : ComponentActivity() {
             val persisted by vm.state.collectAsState()
             val exploreResults by vm.exploreResults.collectAsState()
             val isExploreLoading by vm.isExploreLoading.collectAsState()
-            val exploreFilter by vm.exploreFilter.collectAsState()
-            val exploreGenre by vm.exploreGenre.collectAsState()
+            val exploreFilterState by vm.exploreFilterState.collectAsState()
             val exploreQuery by vm.exploreQuery.collectAsState()
             val libraryFilterState by vm.libraryFilterState.collectAsState()
             val isSyncing by vm.isSyncing.collectAsState()
@@ -220,13 +219,12 @@ class MainActivity : ComponentActivity() {
                                     libraryIds = persisted.library.map { it.id }.toSet(),
                                     isLoading = isExploreLoading,
                                     query = exploreQuery,
-                                    activeFilter = exploreFilter,
-                                    activeGenre = exploreGenre,
+                                    filterState = exploreFilterState,
                                     hideNovels = persisted.hideNovels,
                                     listState = exploreListState,
                                     onQueryChange = { vm.setExploreQuery(it) },
-                                    onFilterChange = { vm.setExploreFilter(it) },
-                                    onGenreToggle = { vm.setExploreGenre(it) },
+                                    onFilterStateChange = { vm.setExploreFilterState(it) },
+                                    onResetFilters = { vm.resetExploreFilters() },
                                     onToggleHideNovels = { vm.setHideNovels(!persisted.hideNovels) },
                                     onAdd = { item, status -> vm.addToLibrary(item, status) },
                                     onOpenDetail = { detailManga = it }
