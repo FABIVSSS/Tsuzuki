@@ -409,6 +409,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val prev = state.value.library.find { it.id == entry.id }
             val total = entry.effectiveTotalChapters
+            if (entry.status == ReadingStatus.PLANNING && entry.progress > 0) {
+                if (prev?.status == ReadingStatus.PLANNING) {
+                    val started = entry.copy(status = ReadingStatus.READING, updatedAt = System.currentTimeMillis())
+                    repo.upsertManga(started)
+                    syncEntryToAniList(started)
+                    _feedback.tryEmit(UiFeedback("${entry.title} spostato in In lettura (cap. ${entry.progress})"))
+                } else {
+                    _feedback.tryEmit(UiFeedback("Riporta prima i capitoli a 0 per spostarlo in Da iniziare"))
+                }
+                return@launch
+            }
             if (entry.status == ReadingStatus.COMPLETED && total != null && total > 0 && entry.progress < total) {
                 if (prev?.status == ReadingStatus.COMPLETED) {
                     val reopened = entry.copy(status = ReadingStatus.READING, updatedAt = System.currentTimeMillis())
