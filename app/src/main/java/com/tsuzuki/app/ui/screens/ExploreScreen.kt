@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -38,7 +40,8 @@ fun ExploreScreen(
     onFilterChange: (ExploreFilter) -> Unit,
     onGenreToggle: (String) -> Unit,
     onAdd: (MangaEntry, ReadingStatus) -> Unit,
-    onOpenDetail: (MangaEntry) -> Unit
+    onOpenDetail: (MangaEntry) -> Unit,
+    listState: LazyListState = rememberLazyListState()
 ) {
     Column(
         modifier = Modifier
@@ -125,6 +128,7 @@ fun ExploreScreen(
             }
         } else {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp).let {
                     PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 100.dp)
                 },

@@ -52,7 +52,9 @@ data class MangaEntry(
     val source: CatalogSource = CatalogSource.ANILIST,
     val mangaUpdatesId: Long? = null,
     val title: String,
+    val romajiTitle: String? = null,
     val nativeTitle: String? = null,
+    val mediaFormat: String? = null, // e.g. MANGA, NOVEL, ONE_SHOT
     val coverUrl: String? = null,
     val bannerUrl: String? = null,
     val description: String = "",
@@ -124,10 +126,40 @@ data class AniListAccount(
 }
 
 @Serializable
+data class MangaCollection(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val iconKey: String = "bookmark",
+    val colorKey: String = "CORAL",
+    val mangaIds: List<Int> = emptyList(),
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
 enum class ThemeMode(val label: String) {
-    AMOLED("AMOLED Scuro"),
-    DYNAMIC("Material You (Dinamico)"),
-    LIGHT("Chiaro")
+    AMOLED("AMOLED"),
+    DARK("Scuro"),
+    LIGHT("Chiaro"),
+    DYNAMIC("Dinamico")
+}
+
+@Serializable
+enum class ThemeAccent(
+    val label: String,
+    val swatchHex: Long
+) {
+    CORAL("Corallo", 0xFFFF7A59),
+    CRIMSON("Cremisi", 0xFFFF5C77),
+    SAKURA("Sakura", 0xFFF48FB1),
+    VIOLET("Viola", 0xFFB388FF),
+    INDIGO("Indaco", 0xFF8C9EFF),
+    CYAN("Ciano", 0xFF4DD0E1),
+    TEAL("Ottanio", 0xFF4DB6AC),
+    EMERALD("Smeraldo", 0xFF69F0AE),
+    AMBER("Ambra", 0xFFFFCA28),
+    SLATE("Ardesia", 0xFF90A4AE)
 }
 
 @Serializable
@@ -144,6 +176,8 @@ data class PersistedState(
     val logs: List<ReadLogEntry> = emptyList(),
     val account: AniListAccount = AniListAccount(),
     val themeMode: ThemeMode = ThemeMode.AMOLED,
+    val themeAccent: ThemeAccent = ThemeAccent.CORAL,
+    val collections: List<MangaCollection> = emptyList(),
     val weeklyAutoRefreshEnabled: Boolean = true,
     val autoRefreshFrequency: AutoRefreshFrequency = AutoRefreshFrequency.DAILY,
     val lastWeeklyRefreshAt: Long = 0L

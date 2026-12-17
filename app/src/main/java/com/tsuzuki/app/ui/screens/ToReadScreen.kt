@@ -7,7 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,7 +43,8 @@ fun ToReadScreen(
     onOpenDetail: (MangaEntry) -> Unit,
     onOpenStats: () -> Unit,
     onOpenExplore: () -> Unit,
-    onOpenAniList: () -> Unit
+    onOpenAniList: () -> Unit,
+    listState: LazyListState = rememberLazyListState()
 ) {
     val readingList = remember(library) {
         library.filter { it.status == ReadingStatus.READING }
@@ -95,22 +98,6 @@ fun ToReadScreen(
                         fontWeight = FontWeight.Bold
                     )
                 }
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            // Quick Binge / AniList Profile icon
-            FilledTonalIconButton(
-                onClick = onOpenAniList,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
-            ) {
-                Icon(
-                    Icons.Rounded.Sync,
-                    contentDescription = "AniList",
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
             }
         }
 
@@ -191,6 +178,7 @@ fun ToReadScreen(
             }
         } else {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(bottom = 100.dp),
                 modifier = Modifier.fillMaxSize()
             ) {

@@ -3,6 +3,7 @@ package com.tsuzuki.app
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -13,26 +14,29 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.tsuzuki.app.data.MangaEntry
-import com.tsuzuki.app.ui.components.AniListProfileSheet
 import com.tsuzuki.app.ui.components.BingeReadingSheet
 import com.tsuzuki.app.ui.screens.*
 import com.tsuzuki.app.ui.theme.TsuzukiTheme
+import kotlinx.coroutines.launch
 
 enum class AppTab(val label: String, val icon: ImageVector) {
-    TO_READ("Da Leggere", Icons.Rounded.MenuBook),
+    TO_READ("Da Leggere", Icons.AutoMirrored.Rounded.MenuBook),
     EXPLORE("Esplora", Icons.Rounded.Explore),
     HISTORY("Cronologia", Icons.Rounded.Schedule),
-    LIBRARY("Libreria", Icons.Rounded.Layers)
+    LIBRARY("Libreria", Icons.Rounded.Layers),
+    SETTINGS("Impostazioni", Icons.Rounded.Settings)
 }
 
 class MainActivity : ComponentActivity() {
@@ -50,6 +54,7 @@ class MainActivity : ComponentActivity() {
             val exploreFilter by vm.exploreFilter.collectAsState()
             val exploreGenre by vm.exploreGenre.collectAsState()
             val exploreQuery by vm.exploreQuery.collectAsState()
+            val libraryFilterState by vm.libraryFilterState.collectAsState()
             val isSyncing by vm.isSyncing.collectAsState()
             val isRefreshingChapters by vm.isRefreshingChapters.collectAsState()
             val chapterRefreshStatus by vm.chapterRefreshStatus.collectAsState()
@@ -60,7 +65,24 @@ class MainActivity : ComponentActivity() {
             var currentTab by remember { mutableStateOf(AppTab.TO_READ) }
             var detailManga by remember { mutableStateOf<MangaEntry?>(null) }
             var bingeTarget by remember { mutableStateOf<MangaEntry?>(null) }
-            var showAniListSheet by remember { mutableStateOf(false) }
+
+            val toReadListState = rememberLazyListState()
+            val exploreListState = rememberLazyListState()
+            val historyListState = rememberLazyListState()
+            val libraryTitlesListState = rememberLazyListState()
+            val libraryCollectionsListState = rememberLazyListState()
+            val libraryCollectionDetailListState = rememberLazyListState()
+            val settingsListState = rememberLazyListState()
+            val uiScope = rememberCoroutineScope()
+
+            var lastOpenedCollectionId by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(libraryFilterState.openCollectionId) {
+                val cur = libraryFilterState.openCollectionId
+                if (cur != null && cur != lastOpenedCollectionId) {
+                    libraryCollectionDetailListState.scrollToItem(0)
+                }
+                lastOpenedCollectionId = cur
+            }
 
             val snackbarHostState = remember { SnackbarHostState() }
 
@@ -82,17 +104,49 @@ class MainActivity : ComponentActivity() {
                 persisted.library.find { it.id == sel.id } ?: sel
             }
 
-            TsuzukiTheme(themeMode = persisted.themeMode) {
+            // Enrich non-library detail preview with MangaUpdates chapters/status
+            LaunchedEffect(detailManga?.id, persisted.library.size) {
+                val sel = detailManga ?: return@LaunchedEffect
+                val inLib = persisted.library.any { it.id == sel.id }
+                if (!inLib && sel.externalChapters == null && sel.externalPublicationStatus == null) {
+                    val info = vm.fetchPreviewChapters(sel)
+                    if (info != null && detailManga?.id == sel.id) {
+                        detailManga = sel.copy(
+                            mangaUpdatesId = info.seriesId,
+                            externalChapters = info.latestChapters ?: sel.externalChapters,
+                            externalPublicationStatus = info.publicationStatus
+                        )
+                    }
+                }
+            }
+
+            BackHandler(enabled = activeDetail != null || (currentTab == AppTab.LIBRARY && libraryFilterState.openCollectionId != null)) {
+                if (activeDetail != null) {
+                    detailManga = null
+                } else if (currentTab == AppTab.LIBRARY && libraryFilterState.openCollectionId != null) {
+                    vm.setLibraryFilterState(libraryFilterState.copy(openCollectionId = null))
+                }
+            }
+
+            TsuzukiTheme(
+                themeMode = persisted.themeMode,
+                themeAccent = persisted.themeAccent
+            ) {
                 if (activeDetail != null) {
                     val inLib = persisted.library.any { it.id == activeDetail.id }
                     MangaDetailScreen(
                         manga = activeDetail,
                         inLibrary = inLib,
                         isRefreshingChapters = isRefreshingChapters,
+                        collections = persisted.collections,
                         onBack = { detailManga = null },
                         onAddToLibrary = { st -> vm.addToLibrary(activeDetail, st) },
                         onUpdate = { updated -> vm.updateMangaEntry(updated) },
                         onRefreshChapters = { silent -> vm.refreshSingleMangaChapters(activeDetail, silent = silent) },
+                        onToggleCollection = { colId -> vm.toggleMangaInCollection(colId, activeDetail.id) },
+                        onCreateCollection = { name, desc, iconKey, colorKey ->
+                            vm.createCollection(name, desc, iconKey, colorKey, initialMangaId = activeDetail.id)
+                        },
                         onOpenBinge = { bingeTarget = activeDetail },
                         onRemove = {
                             vm.removeFromLibrary(activeDetail)
@@ -109,9 +163,31 @@ class MainActivity : ComponentActivity() {
                                 AppTab.entries.forEach { tab ->
                                     NavigationBarItem(
                                         selected = currentTab == tab,
-                                        onClick = { currentTab = tab },
+                                        onClick = {
+                                            if (currentTab == tab) {
+                                                uiScope.launch {
+                                                    when (tab) {
+                                                        AppTab.TO_READ -> toReadListState.animateScrollToItem(0)
+                                                        AppTab.EXPLORE -> exploreListState.animateScrollToItem(0)
+                                                        AppTab.HISTORY -> historyListState.animateScrollToItem(0)
+                                                        AppTab.LIBRARY -> {
+                                                            when {
+                                                                libraryFilterState.openCollectionId != null ->
+                                                                    libraryCollectionDetailListState.animateScrollToItem(0)
+                                                                libraryFilterState.showCollections ->
+                                                                    libraryCollectionsListState.animateScrollToItem(0)
+                                                                else -> libraryTitlesListState.animateScrollToItem(0)
+                                                            }
+                                                        }
+                                                        AppTab.SETTINGS -> settingsListState.animateScrollToItem(0)
+                                                    }
+                                                }
+                                            } else {
+                                                currentTab = tab
+                                            }
+                                        },
                                         icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                        label = { Text(tab.label) },
+                                        label = { Text(tab.label, maxLines = 1) },
                                         alwaysShowLabel = false
                                     )
                                 }
@@ -127,12 +203,13 @@ class MainActivity : ComponentActivity() {
                                 AppTab.TO_READ -> ToReadScreen(
                                     library = persisted.library,
                                     logs = persisted.logs,
+                                    listState = toReadListState,
                                     onIncrementOne = { vm.incrementOneChapter(it) },
                                     onOpenBinge = { bingeTarget = it },
                                     onOpenDetail = { detailManga = it },
                                     onOpenStats = { currentTab = AppTab.HISTORY },
                                     onOpenExplore = { currentTab = AppTab.EXPLORE },
-                                    onOpenAniList = { showAniListSheet = true }
+                                    onOpenAniList = { currentTab = AppTab.SETTINGS }
                                 )
 
                                 AppTab.EXPLORE -> ExploreScreen(
@@ -142,6 +219,7 @@ class MainActivity : ComponentActivity() {
                                     query = exploreQuery,
                                     activeFilter = exploreFilter,
                                     activeGenre = exploreGenre,
+                                    listState = exploreListState,
                                     onQueryChange = { vm.setExploreQuery(it) },
                                     onFilterChange = { vm.setExploreFilter(it) },
                                     onGenreToggle = { vm.setExploreGenre(it) },
@@ -151,15 +229,61 @@ class MainActivity : ComponentActivity() {
 
                                 AppTab.HISTORY -> HistoryStatsScreen(
                                     library = persisted.library,
-                                    logs = persisted.logs
+                                    logs = persisted.logs,
+                                    listState = historyListState
                                 )
 
                                 AppTab.LIBRARY -> LibraryScreen(
                                     library = persisted.library,
+                                    collections = persisted.collections,
                                     account = persisted.account,
+                                    filterState = libraryFilterState,
+                                    onFilterStateChange = { vm.setLibraryFilterState(it) },
+                                    titlesListState = libraryTitlesListState,
+                                    collectionsListState = libraryCollectionsListState,
+                                    collectionDetailListState = libraryCollectionDetailListState,
                                     onOpenDetail = { detailManga = it },
                                     onOpenBinge = { bingeTarget = it },
-                                    onOpenAniList = { showAniListSheet = true }
+                                    onOpenSettings = { currentTab = AppTab.SETTINGS },
+                                    onCreateCollection = { name, desc, iconKey, colorKey ->
+                                        vm.createCollection(name, desc, iconKey, colorKey)
+                                    },
+                                    onUpdateCollection = { id, name, desc, iconKey, colorKey ->
+                                        vm.updateCollection(id, name, desc, iconKey, colorKey)
+                                    },
+                                    onDeleteCollection = { id -> vm.deleteCollection(id) },
+                                    onToggleMangaInCollection = { colId, mangaId ->
+                                        vm.toggleMangaInCollection(colId, mangaId)
+                                    },
+                                    onSetCollectionMangaIds = { colId, ids ->
+                                        vm.setCollectionMangaIds(colId, ids)
+                                    }
+                                )
+
+                                AppTab.SETTINGS -> SettingsScreen(
+                                    account = persisted.account,
+                                    themeMode = persisted.themeMode,
+                                    themeAccent = persisted.themeAccent,
+                                    isSyncing = isSyncing,
+                                    isRefreshingChapters = isRefreshingChapters,
+                                    chapterRefreshStatus = chapterRefreshStatus,
+                                    autoRefreshFrequency = persisted.autoRefreshFrequency,
+                                    lastWeeklyRefreshAt = persisted.lastWeeklyRefreshAt,
+                                    isCheckingUpdate = isCheckingUpdate,
+                                    currentVersion = BuildConfig.VERSION_NAME,
+                                    listState = settingsListState,
+                                    onImportUsername = { vm.importByUsername(it) },
+                                    onConnectToken = { vm.connectWithToken(it) },
+                                    onSaveClientId = { vm.saveOAuthClientId(it) },
+                                    onSyncNow = { vm.syncNow() },
+                                    onRefreshChapters = { vm.refreshAllReadingChapters(force = false) },
+                                    onAutoRefreshFrequencyChange = { vm.setAutoRefreshFrequency(it) },
+                                    onDisconnect = { vm.disconnectAniList() },
+                                    onThemeModeChange = { vm.setThemeMode(it) },
+                                    onThemeAccentChange = { vm.setThemeAccent(it) },
+                                    onExportBackup = { vm.exportBackup(it) },
+                                    onImportBackup = { vm.importBackup(it) },
+                                    onCheckUpdate = { vm.checkForUpdates(silent = false) }
                                 )
                             }
                         }
@@ -176,31 +300,6 @@ class MainActivity : ComponentActivity() {
                             vm.setBingeProgress(latest, newChapter)
                             bingeTarget = null
                         }
-                    )
-                }
-
-                // AniList Connection, Theme & Updates Sheet
-                if (showAniListSheet) {
-                    AniListProfileSheet(
-                        account = persisted.account,
-                        themeMode = persisted.themeMode,
-                        isSyncing = isSyncing,
-                        isRefreshingChapters = isRefreshingChapters,
-                        chapterRefreshStatus = chapterRefreshStatus,
-                        autoRefreshFrequency = persisted.autoRefreshFrequency,
-                        lastWeeklyRefreshAt = persisted.lastWeeklyRefreshAt,
-                        isCheckingUpdate = isCheckingUpdate,
-                        currentVersion = BuildConfig.VERSION_NAME,
-                        onDismiss = { showAniListSheet = false },
-                        onImportUsername = { vm.importByUsername(it) },
-                        onConnectToken = { vm.connectWithToken(it) },
-                        onSaveClientId = { vm.saveOAuthClientId(it) },
-                        onSyncNow = { vm.syncNow() },
-                        onRefreshChapters = { vm.refreshAllReadingChapters(force = false) },
-                        onAutoRefreshFrequencyChange = { vm.setAutoRefreshFrequency(it) },
-                        onDisconnect = { vm.disconnectAniList() },
-                        onThemeChange = { vm.setThemeMode(it) },
-                        onCheckUpdate = { vm.checkForUpdates(silent = false) }
                     )
                 }
 

@@ -24,20 +24,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.tsuzuki.app.data.MangaCollection
 import com.tsuzuki.app.data.MangaEntry
 import com.tsuzuki.app.data.ReadingStatus
+import com.tsuzuki.app.ui.components.CollectionEditorDialog
+import com.tsuzuki.app.ui.components.collectionAccentByKey
+import com.tsuzuki.app.ui.components.collectionIconByKey
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MangaDetailScreen(
     manga: MangaEntry,
     inLibrary: Boolean,
     isRefreshingChapters: Boolean = false,
+    collections: List<MangaCollection> = emptyList(),
     onBack: () -> Unit,
     onAddToLibrary: (ReadingStatus) -> Unit,
     onUpdate: (MangaEntry) -> Unit,
     onRefreshChapters: (Boolean) -> Unit = {},
+    onToggleCollection: (String) -> Unit = {},
+    onCreateCollection: (name: String, description: String, iconKey: String, colorKey: String) -> Unit = { _, _, _, _ -> },
     onOpenBinge: () -> Unit,
     onRemove: () -> Unit
 ) {
@@ -45,6 +52,7 @@ fun MangaDetailScreen(
     var customTotalText by remember(manga.id, manga.customTotalChapters) {
         mutableStateOf(manga.customTotalChapters?.toString().orEmpty())
     }
+    var showCreateCollection by remember { mutableStateOf(false) }
 
     LaunchedEffect(manga.id, inLibrary) {
         val stale = (System.currentTimeMillis() - manga.externalChaptersUpdatedAt) > 24L * 60L * 60L * 1000L
@@ -345,6 +353,69 @@ fun MangaDetailScreen(
                             }
                         }
                     }
+
+                    // Personal Collections selector
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(16.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "Raccolte",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { showCreateCollection = true },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Nuova")
+                                }
+                            }
+                            if (collections.isEmpty()) {
+                                Text(
+                                    "Nessuna raccolta creata. Tocca \"Nuova\" per organizzarlo in una raccolta.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    collections.forEach { col ->
+                                        val selected = col.mangaIds.contains(manga.id)
+                                        val accent = collectionAccentByKey(col.colorKey)
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { onToggleCollection(col.id) },
+                                            label = { Text(col.name) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = if (selected) Icons.Rounded.Check else collectionIconByKey(col.iconKey),
+                                                    contentDescription = null,
+                                                    tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else accent,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(50)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Genres
@@ -371,5 +442,15 @@ fun MangaDetailScreen(
                 }
             }
         }
+    }
+
+    if (showCreateCollection) {
+        CollectionEditorDialog(
+            onDismiss = { showCreateCollection = false },
+            onConfirm = { name, desc, iconKey, colorKey ->
+                showCreateCollection = false
+                onCreateCollection(name, desc, iconKey, colorKey)
+            }
+        )
     }
 }

@@ -72,6 +72,7 @@ class AniListApi {
                   bannerImage
                   description(asHtml: false)
                   countryOfOrigin
+                  format
                   status
                   chapters
                   volumes
@@ -140,6 +141,7 @@ class AniListApi {
                       bannerImage
                       description(asHtml: false)
                       countryOfOrigin
+                      format
                       status
                       chapters
                       volumes
@@ -244,7 +246,9 @@ class AniListApi {
         return MangaEntry(
             id = id,
             title = title,
-            nativeTitle = titleObj?.get("native")?.jsonPrimitive?.contentOrNull,
+            romajiTitle = titleObj?.get("romaji")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            nativeTitle = titleObj?.get("native")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            mediaFormat = m["format"]?.jsonPrimitive?.contentOrNull,
             coverUrl = cover,
             bannerUrl = m["bannerImage"]?.jsonPrimitive?.contentOrNull,
             description = cleanDesc,

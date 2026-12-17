@@ -19,11 +19,14 @@ class ChapterRefreshWorker(
         }
 
         val muApi = MangaUpdatesApi()
-        // Only refresh READING entries that are not already marked finished/cancelled on MangaUpdates
         val targets = currentState.library.filter { item ->
-            item.status == ReadingStatus.READING &&
+            val activeReading = item.status == ReadingStatus.READING &&
                 item.externalPublicationStatus != "FINISHED" &&
                 item.externalPublicationStatus != "CANCELLED"
+            val missingTotal = item.status != ReadingStatus.DROPPED &&
+                item.effectiveTotalChapters == null &&
+                item.customTotalChapters == null
+            activeReading || missingTotal
         }
         if (targets.isEmpty()) {
             repo.markWeeklyRefreshDone()
@@ -34,8 +37,12 @@ class ChapterRefreshWorker(
             try {
                 val info = muApi.findLatestChaptersFor(
                     title = item.title,
+                    romajiTitle = item.romajiTitle,
                     nativeTitle = item.nativeTitle,
-                    knownMuId = item.mangaUpdatesId
+                    expectedOrigin = item.origin,
+                    isNovel = item.mediaFormat.equals("NOVEL", ignoreCase = true),
+                    knownMuId = item.mangaUpdatesId,
+                    reSearchIfMissing = item.externalChapters == null
                 )
                 if (info != null) {
                     repo.updateExternalChapters(
@@ -47,7 +54,7 @@ class ChapterRefreshWorker(
                 }
             } catch (_: Exception) {
             }
-            delay(300)
+            delay(450)
         }
 
         repo.markWeeklyRefreshDone()

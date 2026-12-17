@@ -1,14 +1,17 @@
 package com.tsuzuki.app.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.text.Normalizer
 import java.util.concurrent.TimeUnit
 import kotlin.math.max
+import kotlin.math.min
 
 data class MangaUpdatesChapterInfo(
     val seriesId: Long,
@@ -27,82 +30,157 @@ class MangaUpdatesApi {
     private val baseUrl = "https://api.mangaupdates.com/v1"
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun searchSeries(query: String, perPage: Int = 15): List<MangaEntry> = withContext(Dispatchers.IO) {
+    private data class SearchCandidate(
+        val entry: MangaEntry,
+        val hitTitle: String?
+    )
+
+    private suspend fun executeWithRetry(req: Request, maxRetries: Int = 2): String? = withContext(Dispatchers.IO) {
+        var attempt = 0
+        while (attempt <= maxRetries) {
+            var waitMs: Long? = null
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    return@withContext resp.body?.string().orEmpty()
+                }
+                if ((resp.code == 429 || resp.code == 503) && attempt < maxRetries) {
+                    val retryAfterSec = resp.header("Retry-After")?.toLongOrNull()
+                    waitMs = if (retryAfterSec != null && retryAfterSec in 1..10) {
+                        retryAfterSec * 1000L
+                    } else {
+                        1500L * (attempt + 1)
+                    }
+                } else {
+                    return@withContext null
+                }
+            }
+            val sleepMs = waitMs ?: return@withContext null
+            attempt++
+            delay(sleepMs)
+        }
+        null
+    }
+
+    suspend fun searchSeries(query: String, perPage: Int = 15): List<MangaEntry> {
+        return searchCandidates(query = query, perPage = perPage, allowNovel = false)
+            .map { it.entry }
+            .take(perPage)
+    }
+
+    private suspend fun searchCandidates(
+        query: String,
+        perPage: Int = 15,
+        allowNovel: Boolean = false
+    ): List<SearchCandidate> {
         val clean = query.trim()
-        if (clean.isBlank()) return@withContext emptyList()
+        if (clean.isBlank()) return emptyList()
+
+        val types = if (allowNovel) {
+            listOf("Novel")
+        } else {
+            listOf("Manga", "Manhwa", "Manhua", "OEL", "One-shot")
+        }
 
         val payload = buildJsonObject {
             put("search", clean)
             put("perpage", perPage)
+            put("type", buildJsonArray { types.forEach { add(it) } })
         }.toString()
 
         val req = Request.Builder()
             .url("$baseUrl/series/search")
             .post(payload.toRequestBody(jsonMediaType))
             .header("Accept", "application/json")
-            .header("User-Agent", "Tsuzuki/1.2")
+            .header("User-Agent", "Tsuzuki/1.3")
             .build()
 
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@withContext emptyList()
-            val bodyStr = resp.body?.string().orEmpty()
-            val root = json.parseToJsonElement(bodyStr).jsonObject
-            val results = root["results"]?.jsonArray ?: return@withContext emptyList()
-            results.mapNotNull { el ->
-                val rec = el.jsonObject["record"]?.jsonObject ?: return@mapNotNull null
-                parseSearchRecord(rec)
-            }
+        val bodyStr = executeWithRetry(req) ?: return emptyList()
+        val root = json.parseToJsonElement(bodyStr).jsonObject
+        val results = root["results"]?.jsonArray ?: return emptyList()
+        return results.mapNotNull { el ->
+            val obj = el.jsonObject
+            val rec = obj["record"]?.jsonObject ?: return@mapNotNull null
+            val entry = parseSearchRecord(rec, allowNovel = allowNovel) ?: return@mapNotNull null
+            val hitTitle = obj["hit_title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            SearchCandidate(entry = entry, hitTitle = hitTitle)
         }
     }
 
-    suspend fun fetchSeriesChapters(seriesId: Long): MangaUpdatesChapterInfo? = withContext(Dispatchers.IO) {
+    suspend fun fetchSeriesChapters(seriesId: Long): MangaUpdatesChapterInfo? {
         val req = Request.Builder()
             .url("$baseUrl/series/$seriesId")
             .get()
             .header("Accept", "application/json")
-            .header("User-Agent", "Tsuzuki/1.2")
+            .header("User-Agent", "Tsuzuki/1.3")
             .build()
 
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return@withContext null
-            val bodyStr = resp.body?.string().orEmpty()
-            val obj = json.parseToJsonElement(bodyStr).jsonObject
-            val latestField = obj["latest_chapter"]?.jsonPrimitive?.intOrNull
-            val statusStr = obj["status"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val statusChapters = parseChaptersFromStatus(statusStr)
-            val completed = obj["completed"]?.jsonPrimitive?.booleanOrNull ?: false
-            val best = listOfNotNull(latestField, statusChapters).filter { it > 0 }.maxOrNull()
-            val pubStatus = parsePublicationStatus(statusStr, completed)
-            MangaUpdatesChapterInfo(
-                seriesId = seriesId,
-                latestChapters = best,
-                completed = completed,
-                publicationStatus = pubStatus
-            )
-        }
+        val bodyStr = executeWithRetry(req) ?: return null
+        val obj = json.parseToJsonElement(bodyStr).jsonObject
+        val latestField = obj["latest_chapter"]?.jsonPrimitive?.intOrNull
+        val statusStr = obj["status"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val statusChapters = parseChaptersFromStatus(statusStr)
+        val completed = obj["completed"]?.jsonPrimitive?.booleanOrNull ?: false
+        val best = listOfNotNull(latestField, statusChapters).filter { it > 0 }.maxOrNull()
+        val pubStatus = parsePublicationStatus(statusStr, completed)
+        return MangaUpdatesChapterInfo(
+            seriesId = seriesId,
+            latestChapters = best,
+            completed = completed,
+            publicationStatus = pubStatus
+        )
     }
 
     suspend fun findLatestChaptersFor(
         title: String,
+        romajiTitle: String? = null,
         nativeTitle: String? = null,
-        knownMuId: Long? = null
+        expectedOrigin: MangaOrigin? = null,
+        isNovel: Boolean = false,
+        knownMuId: Long? = null,
+        reSearchIfMissing: Boolean = false
     ): MangaUpdatesChapterInfo? {
+        var existingInfo: MangaUpdatesChapterInfo? = null
         if (knownMuId != null) {
-            return fetchSeriesChapters(knownMuId)
-        }
-        val candidates = searchSeries(title, perPage = 8)
-        val best = pickBestMatch(title, nativeTitle, candidates)
-            ?: nativeTitle?.takeIf { it.isNotBlank() }?.let { nat ->
-                pickBestMatch(title, nat, searchSeries(nat, perPage = 6))
+            existingInfo = fetchSeriesChapters(knownMuId)
+            if (existingInfo != null && (existingInfo.latestChapters != null || !reSearchIfMissing)) {
+                return existingInfo
             }
-            ?: return null
-        val muId = best.mangaUpdatesId ?: return null
-        return fetchSeriesChapters(muId)
+        }
+
+        val queryTitles = listOfNotNull(
+            title.takeIf { it.isNotBlank() },
+            romajiTitle?.takeIf { it.isNotBlank() },
+            nativeTitle?.takeIf { it.isNotBlank() }
+        ).distinctBy { normalizeTitle(it) }
+
+        if (queryTitles.isEmpty()) return existingInfo
+
+        val seenIds = HashSet<Long>()
+        val allCandidates = ArrayList<SearchCandidate>()
+        for (q in queryTitles) {
+            val found = searchCandidates(query = q, perPage = 10, allowNovel = isNovel)
+            for (c in found) {
+                val id = c.entry.mangaUpdatesId ?: continue
+                if (seenIds.add(id)) allCandidates.add(c)
+            }
+            val earlyBest = pickBestMatch(queryTitles, expectedOrigin, allCandidates)
+            if (earlyBest != null && earlyBest.second >= 0.90) {
+                val muId = earlyBest.first.entry.mangaUpdatesId ?: break
+                val info = fetchSeriesChapters(muId)
+                if (info != null && (info.latestChapters != null || existingInfo == null)) return info
+            }
+        }
+
+        val best = pickBestMatch(queryTitles, expectedOrigin, allCandidates)?.first ?: return existingInfo
+        val muId = best.entry.mangaUpdatesId ?: return existingInfo
+        if (muId == knownMuId) return existingInfo
+        return fetchSeriesChapters(muId) ?: existingInfo
     }
 
-    private fun parseSearchRecord(rec: JsonObject): MangaEntry? {
+    private fun parseSearchRecord(rec: JsonObject, allowNovel: Boolean = false): MangaEntry? {
         val type = rec["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        if (type.equals("Novel", ignoreCase = true)) return null
+        if (type.equals("Novel", ignoreCase = true) && !allowNovel) return null
+        if (type.equals("Doujinshi", ignoreCase = true)) return null
 
         val seriesId = rec["series_id"]?.jsonPrimitive?.longOrNull ?: return null
         val title = rec["title"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
@@ -153,25 +231,35 @@ class MangaUpdatesApi {
     }
 
     private fun pickBestMatch(
-        title: String,
-        nativeTitle: String?,
-        candidates: List<MangaEntry>
-    ): MangaEntry? {
-        val normTitle = normalizeTitle(title)
-        val normNative = nativeTitle?.let { normalizeTitle(it) }
-        var best: MangaEntry? = null
+        queryTitles: List<String>,
+        expectedOrigin: MangaOrigin?,
+        candidates: List<SearchCandidate>
+    ): Pair<SearchCandidate, Double>? {
+        val normQueries = queryTitles.map { normalizeTitle(it) }.filter { it.isNotBlank() }
+        if (normQueries.isEmpty()) return null
+        var best: SearchCandidate? = null
         var bestScore = 0.0
         for (c in candidates) {
-            val nc = normalizeTitle(c.title)
-            val s1 = tokenSimilarity(normTitle, nc)
-            val s2 = if (!normNative.isNullOrBlank()) tokenSimilarity(normNative, nc) else 0.0
-            val score = max(s1, s2)
+            val candidateTitles = listOfNotNull(
+                normalizeTitle(c.entry.title).takeIf { it.isNotBlank() },
+                c.hitTitle?.let { normalizeTitle(it) }?.takeIf { it.isNotBlank() }
+            )
+            var score = 0.0
+            for (nq in normQueries) {
+                for (nc in candidateTitles) {
+                    val s = tokenSimilarity(nq, nc)
+                    if (s > score) score = s
+                }
+            }
+            if (score >= 0.70 && expectedOrigin != null && expectedOrigin != MangaOrigin.OTHER && c.entry.origin == expectedOrigin) {
+                score = (score + 0.03).coerceAtMost(1.0)
+            }
             if (score > bestScore) {
                 bestScore = score
                 best = c
             }
         }
-        return if (bestScore >= 0.70) best else null
+        return if (best != null && bestScore >= 0.70) best to bestScore else null
     }
 
     companion object {
@@ -181,8 +269,9 @@ class MangaUpdatesApi {
         }
 
         fun normalizeTitle(raw: String): String {
-            return raw.lowercase()
-                .replace(Regex("\\((official|colored|manhwa|manhua|manga|webtoon|full color)\\)"), " ")
+            return Normalizer.normalize(raw, Normalizer.Form.NFKC)
+                .lowercase()
+                .replace(Regex("\\((official|colored|manhwa|manhua|manga|webtoon|full color|novel|light novel)\\)"), " ")
                 .replace("&", " and ")
                 .replace(Regex("[^\\p{L}\\p{Nd}\\s]"), " ")
                 .replace(Regex("\\s+"), " ")
@@ -195,7 +284,14 @@ class MangaUpdatesApi {
             val aNoThe = a.removePrefix("the ").trim()
             val bNoThe = b.removePrefix("the ").trim()
             if (aNoThe == bNoThe) return 0.98
-            if (a.length >= 10 && (a.contains(b) || b.contains(a))) return 0.90
+            val aCompact = a.replace(" ", "")
+            val bCompact = b.replace(" ", "")
+            if (aCompact.length >= 6 && aCompact == bCompact) return 0.97
+            val minLen = min(a.length, b.length)
+            val maxLen = max(a.length, b.length)
+            if (minLen >= 8 && minLen.toDouble() / maxLen >= 0.75 && (a.contains(b) || b.contains(a))) {
+                return 0.90
+            }
             val ta = a.split(" ").filter { it.isNotBlank() }.toSet()
             val tb = b.split(" ").filter { it.isNotBlank() }.toSet()
             if (ta.isEmpty() || tb.isEmpty()) return 0.0

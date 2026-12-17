@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -113,7 +114,17 @@ class MangaRepository(context: Context) {
 
     suspend fun removeManga(mangaId: Int) {
         updateState { current ->
-            current.copy(library = current.library.filterNot { it.id == mangaId })
+            current.copy(
+                library = current.library.filterNot { it.id == mangaId },
+                collections = current.collections.map { col ->
+                    if (col.mangaIds.contains(mangaId)) {
+                        col.copy(
+                            mangaIds = col.mangaIds.filterNot { it == mangaId },
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    } else col
+                }
+            )
         }
     }
 
@@ -181,6 +192,99 @@ class MangaRepository(context: Context) {
         updateState { it.copy(themeMode = mode) }
     }
 
+    suspend fun setThemeAccent(accent: ThemeAccent) {
+        updateState { it.copy(themeAccent = accent) }
+    }
+
+    suspend fun createCollection(
+        name: String,
+        description: String,
+        iconKey: String,
+        colorKey: String
+    ): MangaCollection {
+        val now = System.currentTimeMillis()
+        val created = MangaCollection(
+            id = UUID.randomUUID().toString(),
+            name = name.trim(),
+            description = description.trim(),
+            iconKey = iconKey,
+            colorKey = colorKey,
+            mangaIds = emptyList(),
+            createdAt = now,
+            updatedAt = now
+        )
+        updateState { current ->
+            current.copy(collections = listOf(created) + current.collections)
+        }
+        return created
+    }
+
+    suspend fun updateCollection(
+        id: String,
+        name: String,
+        description: String,
+        iconKey: String,
+        colorKey: String
+    ) {
+        val now = System.currentTimeMillis()
+        updateState { current ->
+            current.copy(
+                collections = current.collections.map { col ->
+                    if (col.id == id) {
+                        col.copy(
+                            name = name.trim(),
+                            description = description.trim(),
+                            iconKey = iconKey,
+                            colorKey = colorKey,
+                            updatedAt = now
+                        )
+                    } else col
+                }
+            )
+        }
+    }
+
+    suspend fun deleteCollection(id: String) {
+        updateState { current ->
+            current.copy(collections = current.collections.filterNot { it.id == id })
+        }
+    }
+
+    suspend fun toggleMangaInCollection(collectionId: String, mangaId: Int): Boolean {
+        var added = false
+        val now = System.currentTimeMillis()
+        updateState { current ->
+            current.copy(
+                collections = current.collections.map { col ->
+                    if (col.id == collectionId) {
+                        val exists = col.mangaIds.contains(mangaId)
+                        added = !exists
+                        col.copy(
+                            mangaIds = if (exists) col.mangaIds.filterNot { it == mangaId }
+                            else col.mangaIds + mangaId,
+                            updatedAt = now
+                        )
+                    } else col
+                }
+            )
+        }
+        return added
+    }
+
+    suspend fun setCollectionMangaIds(collectionId: String, mangaIds: List<Int>) {
+        val now = System.currentTimeMillis()
+        val distinct = mangaIds.distinct()
+        updateState { current ->
+            current.copy(
+                collections = current.collections.map { col ->
+                    if (col.id == collectionId) {
+                        col.copy(mangaIds = distinct, updatedAt = now)
+                    } else col
+                }
+            )
+        }
+    }
+
     suspend fun setAutoRefreshFrequency(frequency: AutoRefreshFrequency) {
         updateState {
             it.copy(
@@ -195,6 +299,43 @@ class MangaRepository(context: Context) {
     }
 
     fun exportJson(): String = json.encodeToString(_state.value)
+
+    fun exportBackupJson(): String {
+        val current = _state.value
+        val sanitized = current.copy(
+            account = current.account.copy(accessToken = "")
+        )
+        return json.encodeToString(sanitized)
+    }
+
+    suspend fun importBackupJson(rawJson: String): Pair<Int, Int> {
+        val element = json.parseToJsonElement(rawJson)
+        val obj = runCatching { element.jsonObject }.getOrNull()
+            ?: throw IllegalArgumentException("Il file selezionato non è un backup Tsuzuki valido")
+        if (!obj.containsKey("library") && !obj.containsKey("logs")) {
+            throw IllegalArgumentException("Il file selezionato non contiene dati Tsuzuki")
+        }
+        val parsed = json.decodeFromString<PersistedState>(rawJson)
+        var restoredCounts = 0 to 0
+        updateState { current ->
+            val keepToken = parsed.account.accessToken.ifBlank {
+                if (current.account.accessToken.isNotBlank() &&
+                    (parsed.account.username.isBlank() ||
+                        parsed.account.username.equals(current.account.username, ignoreCase = true))
+                ) {
+                    current.account.accessToken
+                } else {
+                    ""
+                }
+            }
+            val next = parsed.copy(
+                account = parsed.account.copy(accessToken = keepToken)
+            )
+            restoredCounts = next.library.size to next.logs.size
+            next
+        }
+        return restoredCounts
+    }
 
     companion object {
         @Volatile

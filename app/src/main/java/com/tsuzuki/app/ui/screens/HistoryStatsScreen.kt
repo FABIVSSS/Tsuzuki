@@ -3,7 +3,9 @@ package com.tsuzuki.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -30,7 +32,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun HistoryStatsScreen(
     library: List<MangaEntry>,
-    logs: List<ReadLogEntry>
+    logs: List<ReadLogEntry>,
+    listState: LazyListState = rememberLazyListState()
 ) {
     val streak = remember(logs) { MangaRepository.computeStreakDays(logs) }
     val todayChapters = remember(logs) { MangaRepository.chaptersReadToday(logs) }
@@ -49,6 +52,7 @@ fun HistoryStatsScreen(
     }
 
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
