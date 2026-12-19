@@ -126,10 +126,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var searchJob: Job? = null
 
     init {
+        migrateInvalidCompletedEntries()
         loadExplore()
         ensureTagsLoaded()
         checkForUpdates(silent = true)
         setupWeeklyChapterRefresh()
+    }
+
+    private fun migrateInvalidCompletedEntries() {
+        viewModelScope.launch {
+            val invalid = state.value.library.filter {
+                it.status == ReadingStatus.COMPLETED && !it.isPublicationEnded
+            }
+            if (invalid.isEmpty()) return@launch
+            val updatedItems = mutableListOf<MangaEntry>()
+            repo.updateState { current ->
+                current.copy(
+                    library = current.library.map { item ->
+                        if (item.status == ReadingStatus.COMPLETED && !item.isPublicationEnded) {
+                            item.copy(status = ReadingStatus.READING).also { updatedItems.add(it) }
+                        } else {
+                            item
+                        }
+                    }
+                )
+            }
+            updatedItems.forEach { syncEntryToAniList(it) }
+        }
     }
 
     fun ensureTagsLoaded() {
@@ -467,9 +490,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (manga.status != ReadingStatus.COMPLETED && updated.status == ReadingStatus.COMPLETED) {
                 _celebrationManga.value = updated
             }
+            val justCaughtUp = !manga.isCaughtUp && updated.isCaughtUp
+            val msg = if (justCaughtUp) {
+                "Sei in pari con ${manga.title}! (${updated.progress}/${updated.effectiveTotalChapters} cap.)"
+            } else {
+                "${manga.title} · Cap. ${updated.progress} segnato"
+            }
             _feedback.tryEmit(
                 UiFeedback(
-                    message = "${manga.title} · Cap. ${updated.progress} segnato",
+                    message = msg,
                     undoMangaId = manga.id,
                     undoPreviousProgress = prev
                 )
@@ -491,11 +520,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val updated = repo.updateProgress(manga.id, newProgress, logSession = true) ?: return@launch
             val becameCompleted = manga.status != ReadingStatus.COMPLETED && updated.status == ReadingStatus.COMPLETED
             val reopened = manga.status == ReadingStatus.COMPLETED && updated.status == ReadingStatus.READING
+            val justCaughtUp = !manga.isCaughtUp && updated.isCaughtUp
             if (becameCompleted) {
                 _celebrationManga.value = updated
             }
             val delta = newProgress - old
             val baseMsg = when {
+                justCaughtUp -> "Sei in pari con ${manga.title}! (${updated.progress}/${updated.effectiveTotalChapters} cap.)"
                 delta > 0 -> "${manga.title}: +$delta capitoli (ora al cap. $newProgress)"
                 delta < 0 -> "${manga.title}: aggiornato al cap. $newProgress"
                 else -> "${manga.title}: nessuna modifica"
@@ -518,6 +549,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _feedback.tryEmit(UiFeedback("${entry.title} spostato in In lettura (cap. ${entry.progress})"))
                 } else {
                     _feedback.tryEmit(UiFeedback("Riporta prima i capitoli a 0 per spostarlo in Da iniziare"))
+                }
+                return@launch
+            }
+            if (entry.status == ReadingStatus.COMPLETED && !entry.isPublicationEnded) {
+                if (prev?.status == ReadingStatus.COMPLETED) {
+                    val reopened = entry.copy(status = ReadingStatus.READING, updatedAt = System.currentTimeMillis())
+                    repo.upsertManga(reopened)
+                    syncEntryToAniList(reopened)
+                    _feedback.tryEmit(UiFeedback("${entry.title} è ancora ${entry.publicationStatusLabel.lowercase()}: spostato in In lettura"))
+                } else {
+                    _feedback.tryEmit(UiFeedback("Puoi mettere in Completati solo titoli conclusi (${entry.title} è ${entry.publicationStatusLabel.lowercase()})"))
                 }
                 return@launch
             }

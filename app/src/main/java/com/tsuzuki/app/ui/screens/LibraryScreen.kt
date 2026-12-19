@@ -66,6 +66,7 @@ enum class BacklogFilter(val label: String) {
 
 data class LibraryFilterState(
     val selectedStatus: ReadingStatus? = null,
+    val onlyCaughtUp: Boolean = false,
     val selectedOrigin: MangaOrigin? = null,
     val selectedPubFilter: PublicationFilter = PublicationFilter.ALL,
     val selectedBacklog: BacklogFilter = BacklogFilter.ALL,
@@ -133,7 +134,11 @@ fun LibraryScreen(
     val filtered = remember(library, filterState, hideNovels) {
         val sevenDaysAgo = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
         val base = library.filter { item ->
-            val matchStatus = filterState.selectedStatus == null || item.status == filterState.selectedStatus
+            val matchStatus = when {
+                filterState.onlyCaughtUp -> item.isCaughtUp
+                filterState.selectedStatus == null -> true
+                else -> item.status == filterState.selectedStatus
+            }
             val matchOrigin = filterState.selectedOrigin == null || item.origin == filterState.selectedOrigin
             val matchPub = filterState.selectedPubFilter.rawKey == null ||
                 item.effectivePublicationStatus.equals(filterState.selectedPubFilter.rawKey, ignoreCase = true)
@@ -328,25 +333,44 @@ fun LibraryScreen(
                 Spacer(Modifier.height(10.dp))
 
                 // Status chips with counts
+                val caughtUpCount = remember(library) { library.count { it.isCaughtUp } }
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item {
                         FilterChip(
-                            selected = filterState.selectedStatus == null,
-                            onClick = { onFilterStateChange(filterState.copy(selectedStatus = null)) },
+                            selected = filterState.selectedStatus == null && !filterState.onlyCaughtUp,
+                            onClick = { onFilterStateChange(filterState.copy(selectedStatus = null, onlyCaughtUp = false)) },
                             label = { Text("Tutti (${library.size})") },
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = filterState.onlyCaughtUp,
+                            onClick = {
+                                onFilterStateChange(
+                                    filterState.copy(
+                                        onlyCaughtUp = !filterState.onlyCaughtUp,
+                                        selectedStatus = null
+                                    )
+                                )
+                            },
+                            label = { Text("In pari ($caughtUpCount)") },
+                            leadingIcon = if (filterState.onlyCaughtUp) {
+                                { Icon(Icons.Rounded.DoneAll, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
                             shape = RoundedCornerShape(50)
                         )
                     }
                     items(ReadingStatus.entries) { st ->
                         val cnt = library.count { it.status == st }
                         FilterChip(
-                            selected = filterState.selectedStatus == st,
+                            selected = filterState.selectedStatus == st && !filterState.onlyCaughtUp,
                             onClick = {
-                                val next = if (filterState.selectedStatus == st) null else st
-                                onFilterStateChange(filterState.copy(selectedStatus = next))
+                                val next = if (filterState.selectedStatus == st && !filterState.onlyCaughtUp) null else st
+                                onFilterStateChange(filterState.copy(selectedStatus = next, onlyCaughtUp = false))
                             },
                             label = { Text("${st.label} ($cnt)") },
                             shape = RoundedCornerShape(50)

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +50,13 @@ fun ToReadScreen(
     val readingList = remember(library) {
         library.filter { it.status == ReadingStatus.READING }
     }
+    val activeQueue = remember(readingList) {
+        readingList.filterNot { it.isCaughtUp }
+    }
+    val caughtUpList = remember(readingList) {
+        readingList.filter { it.isCaughtUp }
+    }
+    var showCaughtUp by rememberSaveable { mutableStateOf(false) }
     val streak = remember(logs) { MangaRepository.computeStreakDays(logs) }
     val todayCount = remember(logs) { MangaRepository.chaptersReadToday(logs) }
     val weekCount = remember(logs) { MangaRepository.chaptersReadThisWeek(logs) }
@@ -177,105 +185,215 @@ fun ToReadScreen(
                 }
             }
         } else {
+            val caughtUpExpanded = showCaughtUp || activeQueue.isEmpty()
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = 100.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(readingList, key = { it.id }) { manga ->
-                    val currentManga by rememberUpdatedState(manga)
-                    val swipeHaptic = LocalHapticFeedback.current
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { value ->
-                            when (value) {
-                                SwipeToDismissBoxValue.StartToEnd -> {
-                                    swipeHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onIncrementOne(currentManga)
-                                }
-                                SwipeToDismissBoxValue.EndToStart -> {
-                                    swipeHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onOpenBinge(currentManga)
-                                }
-                                SwipeToDismissBoxValue.Settled -> {}
-                            }
-                            false
-                        },
-                        positionalThreshold = { it * 0.28f }
-                    )
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        backgroundContent = {
-                            val dir = dismissState.dismissDirection
-                            val bgColor = when (dir) {
-                                SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primaryContainer
-                                SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.tertiaryContainer
-                                SwipeToDismissBoxValue.Settled -> Color.Transparent
-                            }
-                            val alignment = when (dir) {
-                                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
-                                else -> Alignment.CenterEnd
-                            }
-                            Box(
-                                contentAlignment = alignment,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(bgColor)
-                                    .padding(horizontal = 24.dp)
+                if (activeQueue.isEmpty() && caughtUpList.isNotEmpty()) {
+                    item(key = "all_caught_up_banner") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(14.dp)
                             ) {
-                                if (dir == SwipeToDismissBoxValue.StartToEnd) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Add,
-                                            contentDescription = "+1",
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                        Text(
-                                            "+1 cap.",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                Icon(
+                                    Icons.Rounded.DoneAll,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    "Sei in pari con tutte le serie in corso!",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                items(activeQueue, key = { it.id }) { manga ->
+                    SwipeableToReadRow(
+                        manga = manga,
+                        onIncrementOne = { onIncrementOne(manga) },
+                        onOpenBinge = { onOpenBinge(manga) },
+                        onOpenDetail = { onOpenDetail(manga) }
+                    )
+                }
+
+                if (caughtUpList.isNotEmpty()) {
+                    item(key = "caught_up_header") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = 20.dp,
+                                    end = 20.dp,
+                                    top = if (activeQueue.isNotEmpty()) 16.dp else 4.dp,
+                                    bottom = 6.dp
+                                )
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable {
+                                    if (activeQueue.isNotEmpty()) {
+                                        showCaughtUp = !showCaughtUp
                                     }
-                                } else if (dir == SwipeToDismissBoxValue.EndToStart) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            "Binge",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Icon(
-                                            Icons.Rounded.Bolt,
-                                            contentDescription = "Binge",
-                                            tint = MaterialTheme.colorScheme.onTertiaryContainer
-                                        )
-                                    }
+                                }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.DoneAll,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "In pari (${caughtUpList.size})",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        "In corso o in pausa · in attesa di nuovi capitoli",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (activeQueue.isNotEmpty()) {
+                                    Icon(
+                                        if (caughtUpExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                        contentDescription = if (caughtUpExpanded) "Comprimi" else "Espandi",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
-                    ) {
-                        ToReadRow(
-                            manga = manga,
-                            onIncrementOne = { onIncrementOne(manga) },
-                            onOpenBinge = { onOpenBinge(manga) },
-                            onOpenDetail = { onOpenDetail(manga) }
-                        )
                     }
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                        thickness = 0.7.dp,
-                        modifier = Modifier.padding(horizontal = 20.dp)
-                    )
+
+                    if (caughtUpExpanded) {
+                        items(caughtUpList, key = { "cu_${it.id}" }) { manga ->
+                            SwipeableToReadRow(
+                                manga = manga,
+                                onIncrementOne = { onIncrementOne(manga) },
+                                onOpenBinge = { onOpenBinge(manga) },
+                                onOpenDetail = { onOpenDetail(manga) }
+                            )
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SwipeableToReadRow(
+    manga: MangaEntry,
+    onIncrementOne: () -> Unit,
+    onOpenBinge: () -> Unit,
+    onOpenDetail: () -> Unit
+) {
+    val currentManga by rememberUpdatedState(manga)
+    val swipeHaptic = LocalHapticFeedback.current
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    swipeHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onIncrementOne()
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    swipeHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onOpenBinge()
+                }
+                SwipeToDismissBoxValue.Settled -> {}
+            }
+            false
+        },
+        positionalThreshold = { it * 0.28f }
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        backgroundContent = {
+            val dir = dismissState.dismissDirection
+            val bgColor = when (dir) {
+                SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primaryContainer
+                SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.tertiaryContainer
+                SwipeToDismissBoxValue.Settled -> Color.Transparent
+            }
+            val alignment = when (dir) {
+                SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
+                else -> Alignment.CenterEnd
+            }
+            Box(
+                contentAlignment = alignment,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(bgColor)
+                    .padding(horizontal = 24.dp)
+            ) {
+                if (dir == SwipeToDismissBoxValue.StartToEnd) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "+1",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            "+1 cap.",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else if (dir == SwipeToDismissBoxValue.EndToStart) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            "Binge",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Icon(
+                            Icons.Rounded.Bolt,
+                            contentDescription = "Binge",
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+            }
+        }
+    ) {
+        ToReadRow(
+            manga = currentManga,
+            onIncrementOne = onIncrementOne,
+            onOpenBinge = onOpenBinge,
+            onOpenDetail = onOpenDetail
+        )
+    }
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        thickness = 0.7.dp,
+        modifier = Modifier.padding(horizontal = 20.dp)
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

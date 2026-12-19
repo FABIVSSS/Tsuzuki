@@ -78,10 +78,10 @@ class MangaRepository(context: Context) {
             val clamped = newProgress.coerceAtLeast(0)
             val old = target.progress
             val total = target.effectiveTotalChapters
-            val isFinished = target.effectivePublicationStatus != "RELEASING"
+            val isFinished = target.isPublicationEnded
             val newStatus = when {
                 isFinished && total != null && clamped >= total && total > 0 -> ReadingStatus.COMPLETED
-                target.status == ReadingStatus.COMPLETED && total != null && total > 0 && clamped < total -> ReadingStatus.READING
+                target.status == ReadingStatus.COMPLETED && (!isFinished || (total != null && total > 0 && clamped < total)) -> ReadingStatus.READING
                 target.status == ReadingStatus.PLANNING && clamped > 0 -> ReadingStatus.READING
                 else -> target.status
             }
@@ -135,7 +135,7 @@ class MangaRepository(context: Context) {
             val merged = LinkedHashMap<Int, MangaEntry>()
             for (r in remoteList) {
                 val local = localById[r.id]
-                merged[r.id] = if (local != null) {
+                val baseMerged = if (local != null) {
                     r.copy(
                         customTotalChapters = local.customTotalChapters,
                         mangaUpdatesId = local.mangaUpdatesId,
@@ -146,6 +146,11 @@ class MangaRepository(context: Context) {
                     )
                 } else {
                     r
+                }
+                merged[r.id] = if (baseMerged.status == ReadingStatus.COMPLETED && !baseMerged.isPublicationEnded) {
+                    baseMerged.copy(status = ReadingStatus.READING)
+                } else {
+                    baseMerged
                 }
             }
             // Keep any local-only items (including MangaUpdates-only entries)
@@ -176,11 +181,12 @@ class MangaRepository(context: Context) {
                         val hasNewChapter = chapters != null && prevKnown != null && chapters > prevKnown
                         val newExternal = chapters ?: item.externalChapters
                         val newTotal = item.customTotalChapters ?: listOfNotNull(item.totalChapters, newExternal).maxOrNull()
+                        val newPubStatus = publicationStatus ?: item.externalPublicationStatus ?: item.publicationStatus
+                        val newEnded = newPubStatus.equals("FINISHED", ignoreCase = true) ||
+                            newPubStatus.equals("CANCELLED", ignoreCase = true)
                         val newStatus = if (
                             item.status == ReadingStatus.COMPLETED &&
-                            newTotal != null &&
-                            newTotal > 0 &&
-                            item.progress < newTotal
+                            (!newEnded || (newTotal != null && newTotal > 0 && item.progress < newTotal))
                         ) {
                             ReadingStatus.READING
                         } else {

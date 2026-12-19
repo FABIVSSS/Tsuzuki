@@ -120,6 +120,18 @@ data class MangaEntry(
     val remainingChapters: Int?
         get() = effectiveTotalChapters?.let { (it - progress).coerceAtLeast(0) }
 
+    val isPublicationEnded: Boolean
+        get() = when (effectivePublicationStatus.uppercase()) {
+            "FINISHED", "CANCELLED" -> true
+            else -> false
+        }
+
+    val isCaughtUp: Boolean
+        get() = status == ReadingStatus.READING &&
+            !isPublicationEnded &&
+            (effectiveTotalChapters ?: 0) > 0 &&
+            remainingChapters == 0
+
     fun matchesQuery(rawQuery: String): Boolean {
         val q = normalizeSearch(rawQuery)
         if (q.isBlank()) return true
