@@ -376,6 +376,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     title = manga.title,
                     romajiTitle = manga.romajiTitle,
                     nativeTitle = manga.nativeTitle,
+                    synonyms = manga.synonyms,
                     expectedOrigin = manga.origin,
                     isNovel = manga.mediaFormat.equals("NOVEL", ignoreCase = true),
                     knownMuId = manga.mangaUpdatesId,
@@ -410,6 +411,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 title = manga.title,
                 romajiTitle = manga.romajiTitle,
                 nativeTitle = manga.nativeTitle,
+                synonyms = manga.synonyms,
                 expectedOrigin = manga.origin,
                 isNovel = manga.mediaFormat.equals("NOVEL", ignoreCase = true),
                 knownMuId = manga.mangaUpdatesId,
@@ -459,6 +461,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             title = item.title,
                             romajiTitle = item.romajiTitle,
                             nativeTitle = item.nativeTitle,
+                            synonyms = item.synonyms,
                             expectedOrigin = item.origin,
                             isNovel = item.mediaFormat.equals("NOVEL", ignoreCase = true),
                             knownMuId = item.mangaUpdatesId,
@@ -490,19 +493,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (manga.status != ReadingStatus.COMPLETED && updated.status == ReadingStatus.COMPLETED) {
                 _celebrationManga.value = updated
             }
-            val justCaughtUp = !manga.isCaughtUp && updated.isCaughtUp
-            val msg = if (justCaughtUp) {
-                "Sei in pari con ${manga.title}! (${updated.progress}/${updated.effectiveTotalChapters} cap.)"
-            } else {
-                "${manga.title} · Cap. ${updated.progress} segnato"
-            }
-            _feedback.tryEmit(
-                UiFeedback(
-                    message = msg,
-                    undoMangaId = manga.id,
-                    undoPreviousProgress = prev
-                )
-            )
             syncEntryToAniList(updated)
         }
     }
@@ -516,23 +506,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setBingeProgress(manga: MangaEntry, newProgress: Int) {
         viewModelScope.launch {
-            val old = manga.progress
             val updated = repo.updateProgress(manga.id, newProgress, logSession = true) ?: return@launch
             val becameCompleted = manga.status != ReadingStatus.COMPLETED && updated.status == ReadingStatus.COMPLETED
-            val reopened = manga.status == ReadingStatus.COMPLETED && updated.status == ReadingStatus.READING
-            val justCaughtUp = !manga.isCaughtUp && updated.isCaughtUp
             if (becameCompleted) {
                 _celebrationManga.value = updated
             }
-            val delta = newProgress - old
-            val baseMsg = when {
-                justCaughtUp -> "Sei in pari con ${manga.title}! (${updated.progress}/${updated.effectiveTotalChapters} cap.)"
-                delta > 0 -> "${manga.title}: +$delta capitoli (ora al cap. $newProgress)"
-                delta < 0 -> "${manga.title}: aggiornato al cap. $newProgress"
-                else -> "${manga.title}: nessuna modifica"
-            }
-            val msg = if (reopened) "$baseMsg · spostato in In lettura" else baseMsg
-            _feedback.tryEmit(UiFeedback(msg))
             syncEntryToAniList(updated)
         }
     }

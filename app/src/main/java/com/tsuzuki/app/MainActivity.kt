@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
@@ -30,6 +31,8 @@ import com.tsuzuki.app.ui.components.BingeReadingSheet
 import com.tsuzuki.app.ui.components.CompletionCelebrationOverlay
 import com.tsuzuki.app.ui.screens.*
 import com.tsuzuki.app.ui.theme.TsuzukiTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 enum class AppTab(val label: String, val icon: ImageVector) {
@@ -89,14 +92,23 @@ class MainActivity : ComponentActivity() {
             val snackbarHostState = remember { SnackbarHostState() }
 
             LaunchedEffect(Unit) {
-                vm.feedback.collect { fb ->
-                    val res = snackbarHostState.showSnackbar(
-                        message = fb.message,
-                        actionLabel = if (fb.undoMangaId != null) "Annulla" else null,
-                        duration = SnackbarDuration.Short
-                    )
-                    if (res == SnackbarResult.ActionPerformed && fb.undoMangaId != null && fb.undoPreviousProgress != null) {
-                        vm.undoProgress(fb.undoMangaId, fb.undoPreviousProgress)
+                vm.feedback.collectLatest { fb ->
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val dismissJob = launch {
+                        delay(2000L)
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                    }
+                    try {
+                        val res = snackbarHostState.showSnackbar(
+                            message = fb.message,
+                            actionLabel = if (fb.undoMangaId != null) "Annulla" else null,
+                            duration = SnackbarDuration.Indefinite
+                        )
+                        if (res == SnackbarResult.ActionPerformed && fb.undoMangaId != null && fb.undoPreviousProgress != null) {
+                            vm.undoProgress(fb.undoMangaId, fb.undoPreviousProgress)
+                        }
+                    } finally {
+                        dismissJob.cancel()
                     }
                 }
             }
@@ -159,7 +171,17 @@ class MainActivity : ComponentActivity() {
                     )
                 } else {
                     Scaffold(
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        snackbarHost = {
+                            SnackbarHost(snackbarHostState) { data ->
+                                Snackbar(
+                                    snackbarData = data,
+                                    shape = RoundedCornerShape(16.dp),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    actionColor = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        },
                         bottomBar = {
                             NavigationBar(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow

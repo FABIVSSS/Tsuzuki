@@ -95,14 +95,19 @@ class MangaUpdatesApi {
             .build()
 
         val bodyStr = executeWithRetry(req) ?: return emptyList()
-        val root = json.parseToJsonElement(bodyStr).jsonObject
-        val results = root["results"]?.jsonArray ?: return emptyList()
+        val root = json.parseToJsonElement(bodyStr) as? JsonObject ?: return emptyList()
+        val results = root["results"] as? JsonArray ?: return emptyList()
         return results.mapNotNull { el ->
-            val obj = el.jsonObject
-            val rec = obj["record"]?.jsonObject ?: return@mapNotNull null
-            val entry = parseSearchRecord(rec, allowNovel = allowNovel) ?: return@mapNotNull null
-            val hitTitle = obj["hit_title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            SearchCandidate(entry = entry, hitTitle = hitTitle)
+            runCatching {
+                val obj = el as? JsonObject ?: return@mapNotNull null
+                val rec = obj["record"] as? JsonObject ?: return@mapNotNull null
+                val entry = parseSearchRecord(rec, allowNovel = allowNovel) ?: return@mapNotNull null
+                val hitTitle = (obj["hit_title"] as? JsonPrimitive)?.contentOrNull
+                    ?.let(::decodeHtmlEntities)
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                SearchCandidate(entry = entry, hitTitle = hitTitle)
+            }.getOrNull()
         }
     }
 
@@ -115,11 +120,11 @@ class MangaUpdatesApi {
             .build()
 
         val bodyStr = executeWithRetry(req) ?: return null
-        val obj = json.parseToJsonElement(bodyStr).jsonObject
-        val latestField = obj["latest_chapter"]?.jsonPrimitive?.intOrNull
-        val statusStr = obj["status"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val obj = json.parseToJsonElement(bodyStr) as? JsonObject ?: return null
+        val latestField = (obj["latest_chapter"] as? JsonPrimitive)?.let { it.intOrNull ?: it.doubleOrNull?.toInt() }
+        val statusStr = (obj["status"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val statusChapters = parseChaptersFromStatus(statusStr)
-        val completed = obj["completed"]?.jsonPrimitive?.booleanOrNull ?: false
+        val completed = (obj["completed"] as? JsonPrimitive)?.booleanOrNull ?: false
         val best = listOfNotNull(latestField, statusChapters).filter { it > 0 }.maxOrNull()
         val pubStatus = parsePublicationStatus(statusStr, completed)
         return MangaUpdatesChapterInfo(
@@ -134,6 +139,7 @@ class MangaUpdatesApi {
         title: String,
         romajiTitle: String? = null,
         nativeTitle: String? = null,
+        synonyms: List<String> = emptyList(),
         expectedOrigin: MangaOrigin? = null,
         isNovel: Boolean = false,
         knownMuId: Long? = null,
@@ -147,11 +153,23 @@ class MangaUpdatesApi {
             }
         }
 
-        val queryTitles = listOfNotNull(
+        val primaryTitles = listOfNotNull(
             title.takeIf { it.isNotBlank() },
             romajiTitle?.takeIf { it.isNotBlank() },
             nativeTitle?.takeIf { it.isNotBlank() }
         ).distinctBy { normalizeTitle(it) }
+
+        val usableSynonyms = synonyms
+            .map { it.trim() }
+            .filter { raw ->
+                val norm = normalizeTitle(raw)
+                norm.length >= 4 || (norm.length >= 2 && norm.any { ch -> ch.code > 0x2E7F })
+            }
+            .distinctBy { normalizeTitle(it) }
+            .filter { syn -> primaryTitles.none { normalizeTitle(it) == normalizeTitle(syn) } }
+
+        val matchTitles = primaryTitles + usableSynonyms
+        val queryTitles = primaryTitles + usableSynonyms.take(3)
 
         if (queryTitles.isEmpty()) return existingInfo
 
@@ -163,7 +181,7 @@ class MangaUpdatesApi {
                 val id = c.entry.mangaUpdatesId ?: continue
                 if (seenIds.add(id)) allCandidates.add(c)
             }
-            val earlyBest = pickBestMatch(queryTitles, expectedOrigin, allCandidates)
+            val earlyBest = pickBestMatch(matchTitles, expectedOrigin, allCandidates)
             if (earlyBest != null && earlyBest.second >= 0.90) {
                 val muId = earlyBest.first.entry.mangaUpdatesId ?: break
                 val info = fetchSeriesChapters(muId)
@@ -171,42 +189,43 @@ class MangaUpdatesApi {
             }
         }
 
-        val best = pickBestMatch(queryTitles, expectedOrigin, allCandidates)?.first ?: return existingInfo
+        val best = pickBestMatch(matchTitles, expectedOrigin, allCandidates)?.first ?: return existingInfo
         val muId = best.entry.mangaUpdatesId ?: return existingInfo
         if (muId == knownMuId) return existingInfo
         return fetchSeriesChapters(muId) ?: existingInfo
     }
 
     private fun parseSearchRecord(rec: JsonObject, allowNovel: Boolean = false): MangaEntry? {
-        val type = rec["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val type = (rec["type"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         if (type.equals("Novel", ignoreCase = true) && !allowNovel) return null
         if (type.equals("Doujinshi", ignoreCase = true)) return null
 
-        val seriesId = rec["series_id"]?.jsonPrimitive?.longOrNull ?: return null
-        val title = rec["title"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val seriesId = (rec["series_id"] as? JsonPrimitive)?.longOrNull ?: return null
+        val title = (rec["title"] as? JsonPrimitive)?.contentOrNull
+            ?.let(::decodeHtmlEntities)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
             ?: return null
 
-        val cover = rec["image"]?.jsonObject
-            ?.get("url")?.jsonObject
+        val cover = (rec["image"] as? JsonObject)
+            ?.let { it["url"] as? JsonObject }
             ?.let { u ->
-                u["original"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-                    ?: u["thumb"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                (u["original"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: (u["thumb"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
             }
 
-        val rawDesc = rec["description"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val cleanDesc = rawDesc
-            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-            .replace(Regex("<[^>]*>"), "")
-            .replace("&quot;", "\"")
-            .replace("&amp;", "&")
-            .replace("&#39;", "'")
-            .trim()
+        val rawDesc = (rec["description"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val cleanDesc = decodeHtmlEntities(
+            rawDesc
+                .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+                .replace(Regex("<[^>]*>"), "")
+        ).trim()
 
-        val genres = rec["genres"]?.jsonArray
-            ?.mapNotNull { it.jsonObject["genre"]?.jsonPrimitive?.contentOrNull }
+        val genres = (rec["genres"] as? JsonArray)
+            ?.mapNotNull { ((it as? JsonObject)?.get("genre") as? JsonPrimitive)?.contentOrNull }
             ?: emptyList()
 
-        val rating = rec["bayesian_rating"]?.jsonPrimitive?.doubleOrNull
+        val rating = (rec["bayesian_rating"] as? JsonPrimitive)?.doubleOrNull
             ?.let { (it * 10.0).toInt().coerceIn(0, 100) }
 
         val origin = when (type.lowercase()) {
@@ -268,11 +287,23 @@ class MangaUpdatesApi {
             return -mixed
         }
 
+        fun decodeHtmlEntities(raw: String): String {
+            return raw
+                .replace("&quot;", "\"")
+                .replace("&amp;", "&")
+                .replace("&#039;", "'")
+                .replace("&#39;", "'")
+                .replace("&apos;", "'")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+        }
+
         fun normalizeTitle(raw: String): String {
-            return Normalizer.normalize(raw, Normalizer.Form.NFKC)
+            return Normalizer.normalize(decodeHtmlEntities(raw), Normalizer.Form.NFKC)
                 .lowercase()
                 .replace(Regex("\\((official|colored|manhwa|manhua|manga|webtoon|full color|novel|light novel)\\)"), " ")
                 .replace("&", " and ")
+                .replace(Regex("['’\\u2018\\u2019]"), "")
                 .replace(Regex("[^\\p{L}\\p{Nd}\\s]"), " ")
                 .replace(Regex("\\s+"), " ")
                 .trim()
@@ -315,7 +346,7 @@ class MangaUpdatesApi {
             if (status.isBlank()) return null
             // Look at first 2 lines for patterns like "250 Chapters (Ongoing)", "Prologue + 244 Chapters", "120 Chapters (Complete)"
             val head = status.lines().take(3).joinToString(" ")
-            val directMatches = Regex("(\\d{1,5})\\+?\\s*Chapters?", RegexOption.IGNORE_CASE)
+            val directMatches = Regex("(\\d{1,5})\\+?\\s*(?:Chapters?|Episodes?)", RegexOption.IGNORE_CASE)
                 .findAll(head)
                 .mapNotNull { it.groupValues[1].toIntOrNull() }
                 .toList()

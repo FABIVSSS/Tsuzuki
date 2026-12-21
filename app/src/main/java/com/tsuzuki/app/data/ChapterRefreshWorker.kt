@@ -53,6 +53,7 @@ class ChapterRefreshWorker(
                     title = item.title,
                     romajiTitle = item.romajiTitle,
                     nativeTitle = item.nativeTitle,
+                    synonyms = item.synonyms,
                     expectedOrigin = item.origin,
                     isNovel = item.mediaFormat.equals("NOVEL", ignoreCase = true),
                     knownMuId = item.mangaUpdatesId,

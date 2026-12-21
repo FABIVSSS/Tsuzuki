@@ -6,10 +6,10 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -44,19 +44,19 @@ class GitHubUpdater(
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@withContext null
             val body = resp.body?.string().orEmpty()
-            val obj = json.parseToJsonElement(body).jsonObject
-            val tag = obj["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@withContext null
+            val obj = json.parseToJsonElement(body) as? JsonObject ?: return@withContext null
+            val tag = (obj["tag_name"] as? JsonPrimitive)?.contentOrNull ?: return@withContext null
             if (!isNewerVersion(tag, currentVersion)) return@withContext null
 
-            val assets = obj["assets"]?.jsonArray ?: return@withContext null
-            val apkAsset = assets.map { it.jsonObject }.firstOrNull { asset ->
-                val name = asset["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val assets = obj["assets"] as? JsonArray ?: return@withContext null
+            val apkAsset = assets.mapNotNull { it as? JsonObject }.firstOrNull { asset ->
+                val name = (asset["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
                 name.endsWith(".apk", ignoreCase = true)
             } ?: return@withContext null
 
-            val url = apkAsset["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@withContext null
-            val name = apkAsset["name"]?.jsonPrimitive?.contentOrNull ?: "Tsuzuki-$tag.apk"
-            val notes = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
+            val url = (apkAsset["browser_download_url"] as? JsonPrimitive)?.contentOrNull ?: return@withContext null
+            val name = (apkAsset["name"] as? JsonPrimitive)?.contentOrNull ?: "Tsuzuki-$tag.apk"
+            val notes = (obj["body"] as? JsonPrimitive)?.contentOrNull.orEmpty().trim()
 
             ReleaseInfo(
                 versionTag = tag,

@@ -44,13 +44,13 @@ class AniListApi {
             if (!resp.isSuccessful) {
                 throw IllegalStateException("AniList HTTP ${resp.code}: ${bodyStr.take(200)}")
             }
-            val parsed = json.parseToJsonElement(bodyStr).jsonObject
-            val errors = parsed["errors"]?.jsonArray
+            val parsed = json.parseToJsonElement(bodyStr) as? JsonObject ?: buildJsonObject {}
+            val errors = parsed["errors"] as? JsonArray
             if (errors != null && errors.isNotEmpty()) {
-                val msg = errors.first().jsonObject["message"]?.jsonPrimitive?.contentOrNull ?: "Errore AniList"
+                val msg = ((errors.first() as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull ?: "Errore AniList"
                 throw IllegalStateException(msg)
             }
-            parsed["data"]?.jsonObject ?: buildJsonObject {}
+            (parsed["data"] as? JsonObject) ?: buildJsonObject {}
         }
     }
 
@@ -63,8 +63,8 @@ class AniListApi {
             }
         """.trimIndent()
         val data = executeGraphQl(query)
-        val arr = data["MediaTagCollection"]?.jsonArray ?: return emptyList()
-        return arr.mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { s -> s.isNotBlank() } }
+        val arr = data["MediaTagCollection"] as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { s -> s.isNotBlank() } }
             .distinct()
             .sorted()
     }
@@ -146,8 +146,8 @@ class AniListApi {
         }
 
         val data = executeGraphQl(query, vars)
-        val mediaArr = data["Page"]?.jsonObject?.get("media")?.jsonArray ?: return emptyList()
-        return mediaArr.mapNotNull { parseMedia(it.jsonObject) }
+        val mediaArr = (data["Page"] as? JsonObject)?.get("media") as? JsonArray ?: return emptyList()
+        return mediaArr.mapNotNull { (it as? JsonObject)?.let(::parseMedia) }
     }
 
     suspend fun fetchViewer(token: String): AniListAccount {
@@ -161,12 +161,12 @@ class AniListApi {
             }
         """.trimIndent()
         val data = executeGraphQl(query, token = token)
-        val viewer = data["Viewer"]?.jsonObject
+        val viewer = data["Viewer"] as? JsonObject
             ?: throw IllegalStateException("Token AniList non valido")
         return AniListAccount(
-            username = viewer["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-            userId = viewer["id"]?.jsonPrimitive?.intOrNull,
-            avatarUrl = viewer["avatar"]?.jsonObject?.get("large")?.jsonPrimitive?.contentOrNull,
+            username = (viewer["name"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+            userId = (viewer["id"] as? JsonPrimitive)?.intOrNull,
+            avatarUrl = ((viewer["avatar"] as? JsonObject)?.get("large") as? JsonPrimitive)?.contentOrNull,
             accessToken = token,
             lastSyncedAt = System.currentTimeMillis()
         )
@@ -212,22 +212,22 @@ class AniListApi {
             put("userName", username.trim())
         }
         val data = executeGraphQl(query, vars, token = token)
-        val lists = data["MediaListCollection"]?.jsonObject?.get("lists")?.jsonArray ?: return emptyList()
+        val lists = (data["MediaListCollection"] as? JsonObject)?.get("lists") as? JsonArray ?: return emptyList()
 
         val map = LinkedHashMap<Int, MangaEntry>()
         for (listEl in lists) {
-            val entries = listEl.jsonObject["entries"]?.jsonArray ?: continue
+            val entries = (listEl as? JsonObject)?.get("entries") as? JsonArray ?: continue
             for (entryEl in entries) {
-                val e = entryEl.jsonObject
-                val mediaObj = e["media"]?.jsonObject ?: continue
+                val e = entryEl as? JsonObject ?: continue
+                val mediaObj = e["media"] as? JsonObject ?: continue
                 val base = parseMedia(mediaObj) ?: continue
-                val updatedSec = e["updatedAt"]?.jsonPrimitive?.longOrNull ?: 0L
+                val updatedSec = (e["updatedAt"] as? JsonPrimitive)?.longOrNull ?: 0L
                 val entry = base.copy(
-                    aniListEntryId = e["id"]?.jsonPrimitive?.intOrNull,
-                    status = ReadingStatus.fromAniList(e["status"]?.jsonPrimitive?.contentOrNull),
-                    progress = e["progress"]?.jsonPrimitive?.intOrNull ?: 0,
-                    progressVolumes = e["progressVolumes"]?.jsonPrimitive?.intOrNull ?: 0,
-                    score = e["score"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                    aniListEntryId = (e["id"] as? JsonPrimitive)?.intOrNull,
+                    status = ReadingStatus.fromAniList((e["status"] as? JsonPrimitive)?.contentOrNull),
+                    progress = (e["progress"] as? JsonPrimitive)?.intOrNull ?: 0,
+                    progressVolumes = (e["progressVolumes"] as? JsonPrimitive)?.intOrNull ?: 0,
+                    score = (e["score"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
                     updatedAt = if (updatedSec > 0L) updatedSec * 1000L else System.currentTimeMillis()
                 )
                 map[entry.id] = entry
@@ -262,7 +262,7 @@ class AniListApi {
             if (score > 0.0) put("score", score)
         }
         val data = executeGraphQl(mutation, vars, token = token)
-        return data["SaveMediaListEntry"]?.jsonObject?.get("id")?.jsonPrimitive?.intOrNull
+        return ((data["SaveMediaListEntry"] as? JsonObject)?.get("id") as? JsonPrimitive)?.intOrNull
     }
 
     suspend fun deleteMediaListEntry(token: String, entryId: Int) {
@@ -278,16 +278,16 @@ class AniListApi {
     }
 
     private fun parseMedia(m: JsonObject): MangaEntry? {
-        val id = m["id"]?.jsonPrimitive?.intOrNull ?: return null
-        val titleObj = m["title"]?.jsonObject
-        val title = titleObj?.get("english")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: titleObj?.get("romaji")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            ?: titleObj?.get("native")?.jsonPrimitive?.contentOrNull
+        val id = (m["id"] as? JsonPrimitive)?.intOrNull ?: return null
+        val titleObj = m["title"] as? JsonObject
+        val title = (titleObj?.get("english") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: (titleObj?.get("romaji") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: (titleObj?.get("native") as? JsonPrimitive)?.contentOrNull
             ?: "Senza titolo"
-        val coverObj = m["coverImage"]?.jsonObject
-        val cover = coverObj?.get("extraLarge")?.jsonPrimitive?.contentOrNull
-            ?: coverObj?.get("large")?.jsonPrimitive?.contentOrNull
-        val rawDesc = m["description"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val coverObj = m["coverImage"] as? JsonObject
+        val cover = (coverObj?.get("extraLarge") as? JsonPrimitive)?.contentOrNull
+            ?: (coverObj?.get("large") as? JsonPrimitive)?.contentOrNull
+        val rawDesc = (m["description"] as? JsonPrimitive)?.contentOrNull.orEmpty()
         val cleanDesc = rawDesc
             .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
             .replace(Regex("<[^>]*>"), "")
@@ -295,26 +295,26 @@ class AniListApi {
             .replace("&amp;", "&")
             .replace("&#39;", "'")
             .trim()
-        val genres = m["genres"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
-        val synonyms = m["synonyms"]?.jsonArray
-            ?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf { s -> s.isNotBlank() } }
+        val genres = (m["genres"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+        val synonyms = (m["synonyms"] as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { s -> s.isNotBlank() } }
             ?: emptyList()
 
         return MangaEntry(
             id = id,
             title = title,
-            romajiTitle = titleObj?.get("romaji")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
-            nativeTitle = titleObj?.get("native")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+            romajiTitle = (titleObj?.get("romaji") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() },
+            nativeTitle = (titleObj?.get("native") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() },
             synonyms = synonyms,
-            mediaFormat = m["format"]?.jsonPrimitive?.contentOrNull,
+            mediaFormat = (m["format"] as? JsonPrimitive)?.contentOrNull,
             coverUrl = cover,
-            bannerUrl = m["bannerImage"]?.jsonPrimitive?.contentOrNull,
+            bannerUrl = (m["bannerImage"] as? JsonPrimitive)?.contentOrNull,
             description = cleanDesc,
-            origin = MangaOrigin.fromCountry(m["countryOfOrigin"]?.jsonPrimitive?.contentOrNull),
-            publicationStatus = m["status"]?.jsonPrimitive?.contentOrNull ?: "RELEASING",
-            totalChapters = m["chapters"]?.jsonPrimitive?.intOrNull,
-            totalVolumes = m["volumes"]?.jsonPrimitive?.intOrNull,
-            meanScore = m["meanScore"]?.jsonPrimitive?.intOrNull,
+            origin = MangaOrigin.fromCountry((m["countryOfOrigin"] as? JsonPrimitive)?.contentOrNull),
+            publicationStatus = (m["status"] as? JsonPrimitive)?.contentOrNull ?: "RELEASING",
+            totalChapters = (m["chapters"] as? JsonPrimitive)?.intOrNull,
+            totalVolumes = (m["volumes"] as? JsonPrimitive)?.intOrNull,
+            meanScore = (m["meanScore"] as? JsonPrimitive)?.intOrNull,
             genres = genres
         )
     }
